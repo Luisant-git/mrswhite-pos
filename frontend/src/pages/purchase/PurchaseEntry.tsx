@@ -874,7 +874,7 @@ const PurchaseEntry = () => {
                     <input
                       {...register(`items.${index}.quantity`)}
                       data-row={index} data-col={1}
-                      type="number" min="1" placeholder="0"
+                      type="number" min="0" step="any" placeholder="0"
                       onFocus={(e) => e.target.select()}
                       onKeyDown={(e) => handleCellKey(e, index, 1, 4)}
                       className="w-full px-2 py-1 border border-[#D1D5DB] rounded text-[13px] outline-none focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] focus:bg-blue-50 transition-colors text-center"
@@ -1551,7 +1551,8 @@ const PurchaseEntry = () => {
                   <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Quantity</label>
                   <input
                     type="number"
-                    min="1"
+                    min="0"
+                    step="any"
                     value={mobileEditQty}
                     onChange={(e) => setMobileEditQty(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-xl text-base font-bold text-slate-800 outline-none focus:border-blue-500 text-right"

@@ -150,9 +150,9 @@ const Production = () => {
           date,
           workName: finalWorkName,
           rawMaterialId: parseInt(item.rawMaterialId),
-          intakeQuantity: parseInt(item.intakeQuantity || '0'),
+          intakeQuantity: parseFloat(item.intakeQuantity || '0'),
           finishedProductId: parseInt(item.finishedProductId),
-          outcomeQuantity: parseInt(item.outcomeQuantity || '0')
+          outcomeQuantity: parseFloat(item.outcomeQuantity || '0')
         };
         return api.patch(`/production/${editingId}`, payload);
       } else {
@@ -163,9 +163,9 @@ const Production = () => {
             date,
             workName: finalWorkName,
             rawMaterialId: parseInt(item.rawMaterialId),
-            intakeQuantity: parseInt(item.intakeQuantity || '0'),
+            intakeQuantity: parseFloat(item.intakeQuantity || '0'),
             finishedProductId: parseInt(item.finishedProductId),
-            outcomeQuantity: isLastInGroup ? parseInt(item.outcomeQuantity || '0') : 0
+            outcomeQuantity: isLastInGroup ? parseFloat(item.outcomeQuantity || '0') : 0
           };
           return api.post('/production', payload);
         });
@@ -439,7 +439,7 @@ const Production = () => {
                         <div className="w-24">
                           <label className="block text-[10px] font-bold text-gray-600 mb-1">Quantity</label>
                           <input 
-                            type="number" value={item.intakeQuantity} onChange={e => updateItem(index, 'intakeQuantity', e.target.value)}
+                            type="number" step="any" min="0" value={item.intakeQuantity} onChange={e => updateItem(index, 'intakeQuantity', e.target.value)}
                             placeholder="0" onFocus={e => !editingId && e.target.select()}
                             readOnly={!!editingId}
                             className={`w-full px-2 py-1.5 border border-[#ccc] rounded text-[13px] outline-none text-right font-bold ${editingId ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : 'focus:border-blue-500 text-blue-700 bg-white'}`} 
@@ -479,7 +479,7 @@ const Production = () => {
                 <div className="mt-2 border-t-[3px] border-emerald-500 bg-emerald-50 p-3 rounded-lg shadow-sm">
                   <label className="block text-[11px] font-black text-emerald-900 mb-1 uppercase tracking-wide">Total Outcome Quantity *</label>
                   <input 
-                    type="number" value={items[0]?.outcomeQuantity || ''} onChange={e => handleOutcomeChange(e.target.value)}
+                    type="number" step="any" min="0" value={items[0]?.outcomeQuantity || ''} onChange={e => handleOutcomeChange(e.target.value)}
                     placeholder="0" onFocus={e => e.target.select()}
                     readOnly={!editingId}
                     className={`w-full px-3 py-2 border-2 rounded-md text-[18px] outline-none text-right font-black shadow-inner transition-all ${!editingId ? 'border-[#E5E7EB] bg-gray-100 text-gray-400 cursor-not-allowed' : 'border-emerald-500 bg-white focus:border-emerald-600 focus:ring-4 focus:ring-emerald-500/30 text-emerald-900'}`} 

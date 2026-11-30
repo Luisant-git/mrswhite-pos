@@ -397,19 +397,43 @@ const POS = () => {
   const watchFreightCharges = watch('freightCharges');
   const watchRoundOff = watch('roundOff');
   const selectedCustomerId = watch('customerId');
+  const isCustomerWiseRateEnabled = !!(settings?.enableCustomerWiseRate || (settings as any)?.enableCustomerRates);
+  const numericCustomerId = Number(selectedCustomerId) || 0;
 
   // Customer fixed product rates query
   const { data: customerRates = [] } = useQuery({
-    queryKey: ['customer-rates', selectedCustomerId],
+    queryKey: ['customer-rates', numericCustomerId],
     queryFn: async () => {
-      if (!selectedCustomerId) return [];
-      const res = await api.get(`/customers/${selectedCustomerId}/rates`);
+      if (!(numericCustomerId > 0)) return [];
+      const res = await api.get(`/customers/${numericCustomerId}/rates`);
       return res.data;
     },
-    enabled: !!selectedCustomerId && (!!settings?.enableCustomerWiseRate || !!(settings as any)?.enableCustomerRates),
+    enabled: numericCustomerId > 0 && isCustomerWiseRateEnabled,
+    staleTime: 0,
   });
 
-  const selectedCustomer = customers.find((c: any) => c.id === Number(selectedCustomerId));
+  const selectedCustomer = customers.find((c: any) => c.id === numericCustomerId);
+
+  const getCustomerFixedRate = (productId: number): number => {
+    if (!isCustomerWiseRateEnabled || !(numericCustomerId > 0) || !(Number(productId) > 0)) return 0;
+    const fromQuery = customerRates?.find((r: any) => Number(r.productId) === Number(productId));
+    if (fromQuery && Number(fromQuery.rate) > 0) return Number(fromQuery.rate);
+    const fromCustomer = selectedCustomer?.productRates?.find((pr: any) => Number(pr.productId) === Number(productId));
+    if (fromCustomer && Number(fromCustomer.rate) > 0) return Number(fromCustomer.rate);
+    return 0;
+  };
+
+  const resolveProductRate = (product: any, rateTypeVal: string): number => {
+    if (!product) return 0;
+    let rate = Number(product.sellingRate) || 0;
+    if (!product.isService) {
+      if (rateTypeVal === 'Wholesale Rate') rate = Number(product.wholesaleRate) || 0;
+      else if (rateTypeVal === 'MRP') rate = Number(product.mrp) || 0;
+      const fixedRate = getCustomerFixedRate(product.id);
+      if (fixedRate > 0) rate = fixedRate;
+    }
+    return rate;
+  };
   const watchPaymentModeId = watch('paymentModeId');
   const isCashMode = paymentModes.find((p: any) => p.id === Number(watchPaymentModeId))?.name?.toLowerCase() === 'cash';
 
@@ -484,20 +508,7 @@ const POS = () => {
       setValue(`items.${index}.unit`, item.unit?.shortCode || item.unit?.name || 'Nos');
 
       const rateType = getValues('rateType');
-      let rate = Number(item.sellingRate) || 0;
-      if (rateType === 'Wholesale Rate') rate = Number(item.wholesaleRate) || 0;
-      else if (rateType === 'MRP') rate = Number(item.mrp) || 0;
-
-      // Override with custom customer rate if enabled
-      if ((settings?.enableCustomerWiseRate || (settings as any)?.enableCustomerRates) && !item.isService) {
-        let customRate = customerRates?.find((r: any) => r.productId === item.id);
-        if (!customRate && selectedCustomer?.productRates) {
-          customRate = selectedCustomer.productRates.find((pr: any) => pr.productId === item.id);
-        }
-        if (customRate && Number(customRate.rate) > 0) {
-          rate = Number(customRate.rate);
-        }
-      }
+      const rate = resolveProductRate(item, rateType);
 
       setValue(`items.${index}.rate`, rate > 0 ? rate : ('' as any));
     }
@@ -509,43 +520,31 @@ const POS = () => {
     if (editId) return; // In edit mode, preserve the originally billed rates (the Rate Type select recomputes on change)
     const currentItems = getValues('items');
     currentItems.forEach((item, index) => {
-      if (item.isEstimationItem) return; // Preserve original estimation rates
+      if (item.isEstimationItem || item.isService) return; // Preserve estimation & service rates
 
       const product = products.find((p: any) => p.id === Number(item.productId));
       if (product) {
-        let rate = Number(product.sellingRate) || 0;
-        if (watchRateType === 'Wholesale Rate') rate = Number(product.wholesaleRate) || 0;
-        else if (watchRateType === 'MRP') rate = Number(product.mrp) || 0;
-
-        if (settings?.enableCustomerWiseRate || (settings as any)?.enableCustomerRates) {
-          let customRate = customerRates?.find((r: any) => r.productId === product.id);
-          if (!customRate && selectedCustomer?.productRates) {
-            customRate = selectedCustomer.productRates.find((pr: any) => pr.productId === product.id);
-          }
-          if (customRate && Number(customRate.rate) > 0) {
-            rate = Number(customRate.rate);
-          }
-        }
+        const rate = resolveProductRate(product, watchRateType);
         if (Number(item.rate) !== rate) {
           setValue(`items.${index}.rate`, rate > 0 ? rate : ('' as any));
         }
       }
     });
     // Triggers calculation effect indirectly since items changed
-  }, [watchRateType, selectedCustomerId, settings?.enableCustomerWiseRate, selectedCustomer, customerRates]);
+  }, [watchRateType, numericCustomerId, isCustomerWiseRateEnabled, selectedCustomer, customerRates]);
 
-  // Mutation to quickly save custom fixed rate for customer from POS
+  // Mutation to update custom fixed rate for customer from POS
   const saveCustomerRateMutation = useMutation({
     mutationFn: async ({ productId, rate }: { productId: number; rate: number }) => {
-      if (!selectedCustomerId) return;
-      await api.post(`/customers/${selectedCustomerId}/rates`, {
+      if (!(numericCustomerId > 0)) return;
+      await api.post(`/customers/${numericCustomerId}/rates`, {
         rates: [{ productId, rate }]
       });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['customers'] });
-      queryClient.invalidateQueries({ queryKey: ['customerRates', selectedCustomerId] });
-      queryClient.invalidateQueries({ queryKey: ['customer-rates', selectedCustomerId] });
+      queryClient.invalidateQueries({ queryKey: ['customerRates', numericCustomerId] });
+      queryClient.invalidateQueries({ queryKey: ['customer-rates', numericCustomerId] });
       toast.success('Customer fixed rate saved!');
     },
     onError: () => {
@@ -1051,19 +1050,7 @@ const POS = () => {
       setValue(`items.${existingIdx}.total`, Number(((newQty * rate) - discAmt).toFixed(2)), { shouldValidate: true });
     } else {
       const rateType = getValues('rateType');
-      let rate = Number(product.sellingRate) || 0;
-      if (rateType === 'Wholesale Rate') rate = Number(product.wholesaleRate) || 0;
-      else if (rateType === 'MRP') rate = Number(product.mrp) || 0;
-
-      if ((settings?.enableCustomerWiseRate || (settings as any)?.enableCustomerRates) && !isSvc) {
-        let customRate = customerRates?.find((r: any) => r.productId === product.id);
-        if (!customRate && selectedCustomer?.productRates) {
-          customRate = selectedCustomer.productRates.find((pr: any) => pr.productId === product.id);
-        }
-        if (customRate && Number(customRate.rate) > 0) {
-          rate = Number(customRate.rate);
-        }
-      }
+      const rate = resolveProductRate(product, rateType);
 
       const newItem = {
         productId: isSvc ? 0 : Number(product.id),
@@ -1387,20 +1374,12 @@ const POS = () => {
                   const newRateType = e.target.value;
                   const currentItems = watch('items');
                   currentItems.forEach((item, index) => {
+                    if (item.isService || item.isEstimationItem) return;
                     if (item.productId > 0) {
                       const p = products.find((prod: any) => prod.id === Number(item.productId));
                       if (p) {
-                        let rate = Number(p.sellingRate) || 0;
-                        if (newRateType === 'Wholesale Rate') rate = Number(p.wholesaleRate) || 0;
-                        else if (newRateType === 'MRP') rate = Number(p.mrp) || 0;
-
-                        const q = Number(item.quantity) || 0;
-                        const total = rate * q;
-
+                        const rate = resolveProductRate(p, newRateType);
                         setValue(`items.${index}.rate`, rate > 0 ? rate : ('' as any));
-                        if (total > 0) {
-                          setValue(`items.${index}.total`, total);
-                        }
                       }
                     }
                   });
@@ -1611,7 +1590,7 @@ const POS = () => {
                       <input
                         {...register(`items.${index}.quantity`)}
                         data-row={index} data-col={1}
-                        type="number" min="1" placeholder="0"
+                        type="number" min="0" step="any" placeholder="0"
                         onFocus={(e) => e.target.select()}
                         onKeyDown={(e) => handleCellKey(e, index, 1, totalCols)}
                         className="w-full px-2 py-1 border border-[#D1D5DB] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] focus:bg-blue-50 rounded text-[13px] outline-none text-center transition-colors"
@@ -1658,21 +1637,28 @@ const POS = () => {
                           onKeyDown={(e) => handleCellKey(e, index, 3, totalCols)}
                           className="w-full px-2 py-1 border border-[#CBD5E1] bg-white focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] focus:bg-blue-50 text-black rounded text-[13px] outline-none text-right font-bold transition-colors"
                         />
-                        {(settings?.enableCustomerWiseRate || (settings as any)?.enableCustomerRates) && !!selectedCustomerId && Number(watch(`items.${index}.productId`)) > 0 && Number(watch(`items.${index}.rate`)) > 0 && (
-                          <button
-                            type="button"
-                            tabIndex={-1}
-                            onClick={() => {
-                              const pId = Number(watch(`items.${index}.productId`));
-                              const rVal = Number(watch(`items.${index}.rate`));
-                              saveCustomerRateMutation.mutate({ productId: pId, rate: rVal });
-                            }}
-                            className="p-1 bg-green-50 text-green-600 border border-green-300 rounded hover:bg-green-600 hover:text-white transition-colors shrink-0"
-                            title="Save this rate as customer fixed rate"
-                          >
-                            <DollarSign size={11} />
-                          </button>
-                        )}
+                        {(() => {
+                          const pId = Number(watch(`items.${index}.productId`));
+                          const isSvc = !!watch(`items.${index}.isService`);
+                          const fixedRate = !isSvc ? getCustomerFixedRate(pId) : 0;
+                          if (!(fixedRate > 0)) return null;
+                          return (
+                            <button
+                              type="button"
+                              tabIndex={-1}
+                              onClick={() => {
+                                const rVal = Number(watch(`items.${index}.rate`));
+                                if (rVal > 0) {
+                                  saveCustomerRateMutation.mutate({ productId: pId, rate: rVal });
+                                }
+                              }}
+                              className="p-1 bg-green-50 text-green-600 border border-green-300 rounded hover:bg-green-600 hover:text-white transition-colors shrink-0"
+                              title={`Customer Fixed Rate: ${formatCurrency(fixedRate)} (click to update)`}
+                            >
+                              <DollarSign size={11} />
+                            </button>
+                          );
+                        })()}
                       </div>
                     </td>
                     <td data-label="Disc %" className="px-2 py-1 border-r border-[#E5E7EB]">
@@ -2245,7 +2231,8 @@ const POS = () => {
                 item.isService ? c.serviceItemId === item.originalServiceId : Number(c.productId) === Number(item.id)
               );
               const isLowStock = !item.isService && Number(item.currentStock) <= 0;
-              const rate = Number(item.sellingRate) || 0;
+              const fixedRate = !item.isService ? getCustomerFixedRate(Number(item.id)) : 0;
+              const rate = fixedRate > 0 ? fixedRate : (Number(item.sellingRate) || 0);
 
               return (
                 <div
@@ -2270,7 +2257,8 @@ const POS = () => {
                   </div>
 
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    <span className="text-base font-extrabold text-emerald-600">
+                    <span className="flex items-center gap-1 text-base font-extrabold text-emerald-600">
+                      {fixedRate > 0 && <DollarSign size={12} className="text-emerald-600" />}
                       {formatCurrency(rate)}
                     </span>
                     {inCart ? (
@@ -2696,7 +2684,8 @@ const POS = () => {
                     <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Quantity</label>
                     <input
                       type="number"
-                      min="1"
+                      min="0"
+                      step="any"
                       value={mobileEditQty}
                       onChange={(e) => setMobileEditQty(e.target.value)}
                       className="w-full px-3 py-2 border border-slate-300 rounded-xl text-base font-bold text-slate-800 outline-none focus:border-blue-500 text-right"
@@ -2716,6 +2705,7 @@ const POS = () => {
                     <input
                       type="number"
                       min="0"
+                      step="any"
                       value={mobileEditFreeQty}
                       onChange={(e) => setMobileEditFreeQty(e.target.value)}
                       className="w-full px-3 py-2 border border-emerald-300 bg-emerald-50/40 rounded-xl text-base font-bold text-emerald-800 outline-none focus:border-emerald-500 text-right"

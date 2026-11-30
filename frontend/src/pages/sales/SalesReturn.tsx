@@ -76,10 +76,10 @@ const SalesReturn = () => {
   }, [saleDetails]);
 
   const handleReturnQtyChange = (index: number, val: string) => {
-    const qty = val === '' ? '' : parseInt(val) || 0;
+    const qty = val === '' ? '' : parseFloat(val) || 0;
     const newItems = [...returnItems];
     // prevent returning more than sold
-    if (typeof qty === 'number' && qty > newItems[index].quantity) return;
+    if (typeof qty === 'number' && qty > Number(newItems[index].quantity)) return;
     newItems[index].returnQty = typeof qty === 'number' ? (qty >= 0 ? qty : 0) : '';
     setReturnItems(newItems);
   };
@@ -304,6 +304,7 @@ const SalesReturn = () => {
                         <input 
                           type="number" 
                           min="0" 
+                          step="any"
                           max={item.quantity}
                           value={item.returnQty === '' ? '' : item.returnQty || ''} 
                           placeholder="0"

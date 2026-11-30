@@ -84,7 +84,7 @@ export class ProductionService {
         throw new Error('Production entry not found');
       }
 
-      const delta = updateData.outcomeQuantity - oldProduction.outcomeQuantity;
+      const delta = Number(updateData.outcomeQuantity) - Number(oldProduction.outcomeQuantity);
 
       if (delta === 0) {
         return oldProduction;

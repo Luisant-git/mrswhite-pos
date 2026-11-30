@@ -27,17 +27,24 @@ export default function CustomerRatesModal({ customer, onClose }: Props) {
     queryKey: ['customerRates', customer.id],
     queryFn: async () => (await api.get(`/customers/${customer.id}/rates`)).data,
     enabled: !!customer?.id,
+    staleTime: 0,
   });
 
   useEffect(() => {
-    if (existingRates && existingRates.length > 0) {
+    setRates({});
+  }, [customer?.id]);
+
+  useEffect(() => {
+    if (!isLoadingRates && Array.isArray(existingRates)) {
       const initialMap: Record<number, number | string> = {};
       existingRates.forEach((item: any) => {
-        initialMap[item.productId] = Number(item.rate);
+        if (Number(item.rate) > 0) {
+          initialMap[item.productId] = Number(item.rate);
+        }
       });
       setRates(initialMap);
     }
-  }, [existingRates]);
+  }, [existingRates, isLoadingRates]);
 
   const saveMutation = useMutation({
     mutationFn: async (payload: any[]) => {

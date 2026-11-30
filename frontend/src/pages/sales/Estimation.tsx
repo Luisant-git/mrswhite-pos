@@ -248,8 +248,40 @@ const Estimation = () => {
   const watchTotalDiscount = watch('totalDiscount');
   const watchRoundOff = watch('roundOff');
   const selectedCustomerId = watch('customerId');
+  const isCustomerWiseRateEnabled = !!(settings?.enableCustomerWiseRate || (settings as any)?.enableCustomerRates);
+  const numericCustomerId = Number(selectedCustomerId) || 0;
 
-  const selectedCustomer = customers.find((c: any) => c.id === Number(selectedCustomerId));
+  const { data: customerRates = [] } = useQuery({
+    queryKey: ['customer-rates', numericCustomerId],
+    queryFn: async () => {
+      if (!(numericCustomerId > 0)) return [];
+      const res = await api.get(`/customers/${numericCustomerId}/rates`);
+      return res.data;
+    },
+    enabled: numericCustomerId > 0 && isCustomerWiseRateEnabled,
+    staleTime: 0,
+  });
+
+  const selectedCustomer = customers.find((c: any) => c.id === numericCustomerId);
+
+  const getCustomerFixedRate = (productId: number): number => {
+    if (!isCustomerWiseRateEnabled || !(numericCustomerId > 0) || !(Number(productId) > 0)) return 0;
+    const fromQuery = customerRates?.find((r: any) => Number(r.productId) === Number(productId));
+    if (fromQuery && Number(fromQuery.rate) > 0) return Number(fromQuery.rate);
+    const fromCustomer = selectedCustomer?.productRates?.find((pr: any) => Number(pr.productId) === Number(productId));
+    if (fromCustomer && Number(fromCustomer.rate) > 0) return Number(fromCustomer.rate);
+    return 0;
+  };
+
+  const resolveProductRate = (product: any, rateTypeVal: string): number => {
+    if (!product) return 0;
+    let rate = Number(product.sellingRate) || 0;
+    if (rateTypeVal === 'Wholesale Rate') rate = Number(product.wholesaleRate) || 0;
+    else if (rateTypeVal === 'MRP') rate = Number(product.mrp) || 0;
+    const fixedRate = getCustomerFixedRate(product.id);
+    if (fixedRate > 0) rate = fixedRate;
+    return rate;
+  };
   const watchPaymentModeId = watch('paymentModeId');
   const isCashMode = paymentModes.find((p: any) => p.id === Number(watchPaymentModeId))?.name?.toLowerCase() === 'cash';
 
@@ -295,17 +327,7 @@ const Estimation = () => {
       setValue(`items.${index}.unit`, product.unit?.shortCode || product.unit?.name || 'Nos');
 
       const rateType = getValues('rateType');
-      let rate = Number(product.sellingRate) || 0;
-      if (rateType === 'Wholesale Rate') rate = Number(product.wholesaleRate) || 0;
-      else if (rateType === 'MRP') rate = Number(product.mrp) || 0;
-
-      // Override with custom customer rate if enabled
-      if (settings?.enableCustomerWiseRate && selectedCustomer?.productRates) {
-        const customRate = selectedCustomer.productRates.find((pr: any) => pr.productId === product.id);
-        if (customRate && customRate.rate > 0) {
-          rate = Number(customRate.rate);
-        }
-      }
+      const rate = resolveProductRate(product, rateType);
 
       setValue(`items.${index}.rate`, rate > 0 ? rate : ('' as any));
     }
@@ -314,27 +336,19 @@ const Estimation = () => {
   // Recalculate rates if rateType or selectedCustomer changes
   const watchRateType = watch('rateType');
   useEffect(() => {
+    if (editId) return;
     const currentItems = getValues('items');
     currentItems.forEach((item, index) => {
       const product = products.find((p: any) => p.id === Number(item.productId));
       if (product) {
-        let rate = Number(product.sellingRate) || 0;
-        if (watchRateType === 'Wholesale Rate') rate = Number(product.wholesaleRate) || 0;
-        else if (watchRateType === 'MRP') rate = Number(product.mrp) || 0;
-
-        if (settings?.enableCustomerWiseRate && selectedCustomer?.productRates) {
-          const customRate = selectedCustomer.productRates.find((pr: any) => pr.productId === product.id);
-          if (customRate && customRate.rate > 0) {
-            rate = Number(customRate.rate);
-          }
-        }
+        const rate = resolveProductRate(product, watchRateType);
         if (Number(item.rate) !== rate) {
           setValue(`items.${index}.rate`, rate > 0 ? rate : ('' as any));
         }
       }
     });
     // Triggers calculation effect indirectly since items changed
-  }, [watchRateType, selectedCustomerId, settings?.enableCustomerWiseRate, selectedCustomer]);
+  }, [watchRateType, numericCustomerId, isCustomerWiseRateEnabled, selectedCustomer, customerRates]);
 
   const createMutation = useMutation({
     mutationFn: (data: any) => editId ? api.put(`/estimations/${editId}`, data) : api.post('/estimations', data),
@@ -534,9 +548,7 @@ const Estimation = () => {
       setValue(`items.${existingIdx}.total`, Number(((newQty * rate) - discAmt).toFixed(2)), { shouldValidate: true });
     } else {
       const rateType = getValues('rateType');
-      let rate = Number(product.sellingRate) || 0;
-      if (rateType === 'Wholesale Rate') rate = Number(product.wholesaleRate) || 0;
-      else if (rateType === 'MRP') rate = Number(product.mrp) || 0;
+      const rate = resolveProductRate(product, rateType);
 
       const newItem = {
         productId: Number(product.id),
@@ -731,17 +743,8 @@ const Estimation = () => {
                     if (item.productId > 0) {
                       const p = products.find((prod: any) => prod.id === Number(item.productId));
                       if (p) {
-                        let rate = Number(p.sellingRate) || 0;
-                        if (newRateType === 'Wholesale Rate') rate = Number(p.wholesaleRate) || 0;
-                        else if (newRateType === 'MRP') rate = Number(p.mrp) || 0;
-
-                        const q = Number(item.quantity) || 0;
-                        const total = rate * q;
-
+                        const rate = resolveProductRate(p, newRateType);
                         setValue(`items.${index}.rate`, rate > 0 ? rate : ('' as any));
-                        if (total > 0) {
-                          setValue(`items.${index}.total`, total);
-                        }
                       }
                     }
                   });
@@ -894,7 +897,7 @@ const Estimation = () => {
                     <input
                       {...register(`items.${index}.quantity`)}
                       data-row={index} data-col={1}
-                      type="number" min="1" placeholder="0"
+                      type="number" min="0" step="any" placeholder="0"
                       onFocus={(e) => e.target.select()}
                       onKeyDown={(e) => handleCellKey(e, index, 1, 6)}
                       className="w-full px-2 py-1 border border-[#D1D5DB] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] focus:bg-blue-50 rounded text-[13px] outline-none text-center transition-colors"
@@ -1216,7 +1219,7 @@ const Estimation = () => {
             filteredMobileProducts.map((item: any) => {
               const inCart = validMobileCartItems.find((c: any) => Number(c.productId) === Number(item.id));
               const isLowStock = Number(item.currentStock) <= 0;
-              const rate = Number(item.sellingRate) || 0;
+              const rate = resolveProductRate(item, watchRateType);
 
               return (
                 <div
@@ -1603,7 +1606,8 @@ const Estimation = () => {
                     <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Quantity</label>
                     <input
                       type="number"
-                      min="1"
+                      min="0"
+                      step="any"
                       value={mobileEditQty}
                       onChange={(e) => setMobileEditQty(e.target.value)}
                       className="w-full px-3 py-2 border border-slate-300 rounded-xl text-base font-bold text-slate-800 outline-none focus:border-indigo-500 text-right"

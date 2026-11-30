@@ -92,35 +92,53 @@ export class CustomersService {
   }
 
   async upsertCustomerRate(customerId: number, productId: number, rate: number) {
+    const numericRate = Number(rate) || 0;
+    if (numericRate <= 0) {
+      await this.prisma.customerProductRate.deleteMany({
+        where: { customerId, productId },
+      });
+      return null;
+    }
     return this.prisma.customerProductRate.upsert({
       where: {
         customerId_productId: { customerId, productId },
       },
-      update: { rate },
-      create: { customerId, productId, rate },
+      update: { rate: numericRate },
+      create: { customerId, productId, rate: numericRate },
     });
   }
 
   async setCustomerRates(customerId: number, rates: { productId: number; rate: number }[], replaceAll = true) {
     if (replaceAll) {
-      await this.prisma.customerProductRate.deleteMany({ where: { customerId } });
-      const validRates = rates.filter(item => item.productId > 0 && item.rate > 0);
-      if (validRates.length > 0) {
-        await this.prisma.customerProductRate.createMany({
-          data: validRates.map(item => ({
-            customerId,
-            productId: Number(item.productId),
-            rate: Number(item.rate)
-          }))
-        });
+      const rateMap = new Map<number, number>();
+      for (const item of rates) {
+        const pid = Number(item.productId);
+        const rate = Number(item.rate);
+        if (pid > 0 && rate > 0) {
+          rateMap.set(pid, rate);
+        }
       }
+
+      await this.prisma.$transaction(async (tx) => {
+        await tx.customerProductRate.deleteMany({ where: { customerId } });
+        if (rateMap.size > 0) {
+          await tx.customerProductRate.createMany({
+            data: Array.from(rateMap.entries()).map(([productId, rate]) => ({
+              customerId,
+              productId,
+              rate,
+            })),
+          });
+        }
+      });
       return this.getCustomerRates(customerId);
     }
     const results = [];
     for (const item of rates) {
-      if (item.productId > 0) {
-        const res = await this.upsertCustomerRate(customerId, Number(item.productId), Number(item.rate));
-        results.push(res);
+      const pid = Number(item.productId);
+      if (pid > 0) {
+        const res = await this.upsertCustomerRate(customerId, pid, Number(item.rate));
+        if (res) results.push(res);
       }
     }
     return results;

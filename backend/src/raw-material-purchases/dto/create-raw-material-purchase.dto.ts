@@ -13,7 +13,7 @@ export class RawMaterialPurchaseItemDto {
   @IsNumber()
   sqM: number;
 
-  @IsInt()
+  @IsNumber()
   quantity: number;
 
   @IsNumber()

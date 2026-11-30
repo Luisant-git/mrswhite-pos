@@ -204,8 +204,8 @@ model Product {
   wholesaleRate Decimal @default(0)
   mrp           Decimal @default(0)
   taxPercent    Decimal @default(0)
-  minStock      Int     @default(0) // Used as Min Qty (Alert)
-  reorderLevel  Int     @default(0)
+  minStock      Decimal @default(0) // Used as Min Qty (Alert)
+  reorderLevel  Decimal @default(0)
 
   currentStock Decimal @default(0) // Usually computed, but caching it for quick access is common in POS
 
@@ -268,7 +268,7 @@ model PurchaseItem {
   productId Int
   product   Product @relation(fields: [productId], references: [id])
 
-  quantity Int
+  quantity Decimal
   rate     Decimal
   tax      Decimal @default(0)
   amount   Decimal
@@ -302,7 +302,7 @@ model PurchaseReturnItem {
   productId Int
   product   Product @relation(fields: [productId], references: [id])
 
-  returnQty Int
+  returnQty Decimal
   rate      Decimal
   amount    Decimal
 }
@@ -393,7 +393,7 @@ model SalesReturnItem {
   productId Int
   product   Product @relation(fields: [productId], references: [id])
 
-  returnQty Int
+  returnQty Decimal
   rate      Decimal
   amount    Decimal
 }
@@ -626,7 +626,7 @@ model RawMaterial {
   unit   Unit @relation(fields: [unitId], references: [id])
 
   hsnCode      String?
-  currentStock Int     @default(0)
+  currentStock Decimal @default(0)
   purchaseRate Decimal @default(0)
 
   rawMaterialPurchaseItems RawMaterialPurchaseItem[]
@@ -657,7 +657,7 @@ model RawMaterialPurchaseItem {
   widthMm  Decimal
   lengthM  Decimal
   sqM      Decimal
-  quantity Int
+  quantity Decimal
   price    Decimal
   amount   Decimal
 }
@@ -669,11 +669,11 @@ model Production {
 
   rawMaterialId  Int
   rawMaterial    RawMaterial @relation("ProductionRawMaterial", fields: [rawMaterialId], references: [id])
-  intakeQuantity Int
+  intakeQuantity Decimal
 
   finishedProductId Int
   finishedProduct   Product @relation("ProductionFinishedProduct", fields: [finishedProductId], references: [id])
-  outcomeQuantity   Int
+  outcomeQuantity   Decimal
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -718,7 +718,7 @@ model EstimationItem {
   productId Int
   product   Product @relation(fields: [productId], references: [id])
 
-  quantity     Int
+  quantity     Decimal
   freeQuantity Decimal @default(0)
   rate         Decimal
   discount     Decimal @default(0)

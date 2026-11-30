@@ -204,7 +204,7 @@ const RawMaterialPurchaseEntry = () => {
           widthMm: parseFloat(item.widthMm || '0'),
           lengthM: parseFloat(item.lengthM || '0'),
           sqM: parseFloat(item.sqM || '0'),
-          quantity: parseInt(item.quantity || '0'),
+          quantity: parseFloat(item.quantity || '0'),
           price: parseFloat(item.price || '0'),
           amount: parseFloat(item.amount || '0')
         }))
@@ -545,7 +545,7 @@ const RawMaterialPurchaseEntry = () => {
                   </td>
                   <td className="px-2 py-1 border-r border-[#E5E7EB]">
                     <input 
-                      type="number" value={item.widthMm} onChange={e => updateItem(index, 'widthMm', e.target.value)}
+                      type="number" step="any" min="0" value={item.widthMm} onChange={e => updateItem(index, 'widthMm', e.target.value)}
                       placeholder="0" onFocus={e => e.target.select()}
                       data-row={index} data-col={1} onKeyDown={e => handleCellKey(e, index, 1, 5)}
                       className="w-full px-2 py-1 border border-[#D1D5DB] rounded text-[13px] outline-none focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] focus:bg-blue-50 transition-colors text-right" 
@@ -553,7 +553,7 @@ const RawMaterialPurchaseEntry = () => {
                   </td>
                   <td className="px-2 py-1 border-r border-[#E5E7EB]">
                     <input 
-                      type="number" value={item.lengthM} onChange={e => updateItem(index, 'lengthM', e.target.value)}
+                      type="number" step="any" min="0" value={item.lengthM} onChange={e => updateItem(index, 'lengthM', e.target.value)}
                       placeholder="0" onFocus={e => e.target.select()}
                       data-row={index} data-col={2} onKeyDown={e => handleCellKey(e, index, 2, 5)}
                       className="w-full px-2 py-1 border border-[#D1D5DB] rounded text-[13px] outline-none focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] focus:bg-blue-50 transition-colors text-right" 
@@ -564,7 +564,7 @@ const RawMaterialPurchaseEntry = () => {
                   </td>
                   <td className="px-2 py-1 border-r border-[#E5E7EB]">
                     <input 
-                      type="number" value={item.quantity} onChange={e => updateItem(index, 'quantity', e.target.value)}
+                      type="number" step="any" min="0" value={item.quantity} onChange={e => updateItem(index, 'quantity', e.target.value)}
                       placeholder="0" onFocus={e => e.target.select()}
                       data-row={index} data-col={3} onKeyDown={e => handleCellKey(e, index, 3, 5)}
                       className="w-full px-2 py-1 border border-[#D1D5DB] rounded text-[13px] outline-none focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] focus:bg-blue-50 transition-colors text-right" 
@@ -633,6 +633,8 @@ const RawMaterialPurchaseEntry = () => {
                 <label className="text-[13px] font-extrabold text-[#1F2937] uppercase">Transport Chg.</label>
                 <input
                   type="number"
+                  step="any"
+                  min="0"
                   value={transportCharge}
                   onChange={(e) => setTransportCharge(e.target.value === '' ? '' : Number(e.target.value))}
                   placeholder="0.00"
@@ -643,6 +645,8 @@ const RawMaterialPurchaseEntry = () => {
                 <label className="text-[13px] font-extrabold text-[#1F2937] uppercase">Wages</label>
                 <input
                   type="number"
+                  step="any"
+                  min="0"
                   value={wages}
                   onChange={(e) => setwages(e.target.value === '' ? '' : Number(e.target.value))}
                   placeholder="0.00"
@@ -919,6 +923,8 @@ const RawMaterialPurchaseEntry = () => {
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">Width (mm) *</label>
                   <input 
                     type="number"
+                    step="any"
+                    min="0"
                     value={editForm.widthMm}
                     onChange={e => {
                       const w = e.target.value;
@@ -934,6 +940,8 @@ const RawMaterialPurchaseEntry = () => {
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">Length (m) *</label>
                   <input 
                     type="number"
+                    step="any"
+                    min="0"
                     value={editForm.lengthM}
                     onChange={e => {
                       const l = e.target.value;
@@ -960,6 +968,8 @@ const RawMaterialPurchaseEntry = () => {
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">Quantity (Rolls) *</label>
                   <input 
                     type="number"
+                    step="any"
+                    min="0"
                     value={editForm.quantity}
                     onChange={e => setEditForm({ ...editForm, quantity: e.target.value })}
                     placeholder="1"
@@ -970,6 +980,8 @@ const RawMaterialPurchaseEntry = () => {
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">Rate / Sq.M (₹) *</label>
                   <input 
                     type="number"
+                    step="any"
+                    min="0"
                     value={editForm.price}
                     onChange={e => setEditForm({ ...editForm, price: e.target.value })}
                     placeholder="0.00"
@@ -1187,6 +1199,8 @@ const RawMaterialPurchaseEntry = () => {
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">Transport (₹)</label>
                     <input 
                       type="number"
+                      step="any"
+                      min="0"
                       value={transportCharge}
                       onChange={e => setTransportCharge(e.target.value === '' ? '' : Number(e.target.value))}
                       placeholder="0.00"
@@ -1197,6 +1211,8 @@ const RawMaterialPurchaseEntry = () => {
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">Wages (₹)</label>
                     <input 
                       type="number"
+                      step="any"
+                      min="0"
                       value={wages}
                       onChange={e => setwages(e.target.value === '' ? '' : Number(e.target.value))}
                       placeholder="0.00"

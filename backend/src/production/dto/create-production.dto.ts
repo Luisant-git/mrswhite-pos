@@ -1,4 +1,4 @@
-import { IsInt, IsNotEmpty, IsString, IsDateString } from 'class-validator';
+import { IsInt, IsNotEmpty, IsNumber, IsString, IsDateString } from 'class-validator';
 
 export class CreateProductionDto {
   @IsDateString()
@@ -11,12 +11,12 @@ export class CreateProductionDto {
   @IsInt()
   rawMaterialId: number;
 
-  @IsInt()
+  @IsNumber()
   intakeQuantity: number;
 
   @IsInt()
   finishedProductId: number;
 
-  @IsInt()
+  @IsNumber()
   outcomeQuantity: number;
 }

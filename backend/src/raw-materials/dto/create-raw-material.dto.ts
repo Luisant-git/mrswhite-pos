@@ -16,7 +16,7 @@ export class CreateRawMaterialDto {
   @IsInt()
   unitId: number;
 
-  @IsInt()
+  @IsNumber()
   @IsOptional()
   @Min(0)
   currentStock?: number;

@@ -171,9 +171,9 @@ const ProductionGridEntry = ({ onSwitchToMaster }: { onSwitchToMaster?: () => vo
           date,
           workName: finalWorkName,
           rawMaterialId: parseInt(item.rawMaterialId),
-          intakeQuantity: parseInt(item.intakeQuantity || '0'),
+          intakeQuantity: parseFloat(item.intakeQuantity || '0'),
           finishedProductId: parseInt(item.finishedProductId),
-          outcomeQuantity: parseInt(item.outcomeQuantity || '0')
+          outcomeQuantity: parseFloat(item.outcomeQuantity || '0')
         };
         // The backend doesn't store quality currently, so we just drop it or we can ignore it for now.
         return api.post('/production', payload);
@@ -378,7 +378,7 @@ const ProductionGridEntry = ({ onSwitchToMaster }: { onSwitchToMaster?: () => vo
                   </td>
                   <td className="px-2 py-1 border-r border-[#E5E7EB]">
                     <input 
-                      type="number" value={item.intakeQuantity} onChange={e => updateItem(index, 'intakeQuantity', e.target.value)}
+                      type="number" step="any" min="0" value={item.intakeQuantity} onChange={e => updateItem(index, 'intakeQuantity', e.target.value)}
                       data-intake={index}
                       placeholder="0" onFocus={e => e.target.select()}
                       onKeyDown={(e) => {
@@ -682,6 +682,8 @@ const ProductionGridEntry = ({ onSwitchToMaster }: { onSwitchToMaster?: () => vo
                     <label className="block text-[10px] font-bold text-blue-900 mb-1">Intake Qty *</label>
                     <input 
                       type="number"
+                      step="any"
+                      min="0"
                       value={item.intakeQuantity}
                       onChange={e => updateItem(index, 'intakeQuantity', e.target.value)}
                       placeholder="0"
