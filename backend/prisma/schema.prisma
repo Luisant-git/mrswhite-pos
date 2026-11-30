@@ -718,10 +718,11 @@ model EstimationItem {
   productId Int
   product   Product @relation(fields: [productId], references: [id])
 
-  quantity Int
-  rate     Decimal
-  discount Decimal @default(0)
-  amount   Decimal
+  quantity     Int
+  freeQuantity Decimal @default(0)
+  rate         Decimal
+  discount     Decimal @default(0)
+  amount       Decimal
 }
 
 // ------------------------------------------------------

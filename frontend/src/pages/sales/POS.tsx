@@ -319,7 +319,7 @@ const POS = () => {
       const posItems = estimationData.items.map((item: any) => ({
         productId: item.productId,
         quantity: item.quantity,
-        freeQuantity: 0,
+        freeQuantity: Number(item.freeQuantity) || 0,
         stock: item.product?.currentStock || 0,
         rate: Number(item.rate),
         unit: item.product?.unit?.shortCode || 'Nos',

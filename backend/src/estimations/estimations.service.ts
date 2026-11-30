@@ -48,6 +48,7 @@ export class EstimationsService {
             create: createEstimationDto.items.map((item) => ({
               productId: item.productId,
               quantity: item.quantity,
+              freeQuantity: item.freeQuantity || 0,
               rate: item.rate,
               discount: item.discount || 0,
               amount: item.amount,
@@ -65,10 +66,12 @@ export class EstimationsService {
             throw new BadRequestException(`Product not found: ${item.productId}`);
           }
 
+          const totalDeducted = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
+
           const updatedProduct = await tx.product.update({
             where: { id: item.productId },
             data: {
-              currentStock: { decrement: item.quantity },
+              currentStock: { decrement: totalDeducted },
             },
           });
 
@@ -78,7 +81,7 @@ export class EstimationsService {
               productId: item.productId,
               type: TransactionType.ESTIMATION,
               quantityIn: 0,
-              quantityOut: item.quantity,
+              quantityOut: totalDeducted,
               balance: updatedProduct.currentStock,
               reference: estimation.estimationNo,
             },
@@ -168,9 +171,10 @@ export class EstimationsService {
       // Reverse stock if needed
       if (settings?.estimationStockMaintain) {
         for (const item of estimation.items) {
+          const totalRestored = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
           const updatedProduct = await tx.product.update({
             where: { id: item.productId },
-            data: { currentStock: { increment: item.quantity } },
+            data: { currentStock: { increment: totalRestored } },
           });
 
           await tx.stockTransaction.create({
@@ -178,7 +182,7 @@ export class EstimationsService {
               date: new Date(),
               productId: item.productId,
               type: TransactionType.ESTIMATION, // Ideally could be ESTIMATION_RETURN, but keeping simple
-              quantityIn: item.quantity,
+              quantityIn: totalRestored,
               quantityOut: 0,
               balance: updatedProduct.currentStock,
               reference: `Rev-${estimation.estimationNo}`,
@@ -214,7 +218,8 @@ export class EstimationsService {
 
       if (settings?.estimationStockMaintain) {
         for (const item of existing.items) {
-           await tx.product.update({ where: { id: item.productId }, data: { currentStock: { increment: item.quantity } } });
+           const totalRestored = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
+           await tx.product.update({ where: { id: item.productId }, data: { currentStock: { increment: totalRestored } } });
         }
       }
 
@@ -234,6 +239,7 @@ export class EstimationsService {
             create: updateEstimationDto.items.map((item: any) => ({
               productId: item.productId,
               quantity: item.quantity,
+              freeQuantity: item.freeQuantity || 0,
               rate: item.rate,
               discount: item.discount || 0,
               amount: item.amount,
@@ -245,7 +251,8 @@ export class EstimationsService {
 
       if (settings?.estimationStockMaintain) {
         for (const item of updateEstimationDto.items) {
-           await tx.product.update({ where: { id: item.productId }, data: { currentStock: { decrement: item.quantity } } });
+           const totalDeducted = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
+           await tx.product.update({ where: { id: item.productId }, data: { currentStock: { decrement: totalDeducted } } });
         }
       }
 

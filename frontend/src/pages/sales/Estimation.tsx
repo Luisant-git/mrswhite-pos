@@ -53,6 +53,7 @@ const numberToWords = (num: number): string => {
 const estimationItemSchema = z.object({
   productId: z.coerce.number().min(0),
   quantity: z.coerce.number().min(0),
+  freeQuantity: z.coerce.number().min(0).optional(),
   stock: z.coerce.number(),
   rate: z.coerce.number().min(0),
   unit: z.string().optional().nullable(),
@@ -132,7 +133,7 @@ const Estimation = () => {
       if (nextRow < fields.length) {
         focusCell(nextRow, 0);
       } else {
-        append({ productId: 0, quantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 });
+        append({ productId: 0, quantity: '' as any, freeQuantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 });
         setTimeout(() => focusCell(nextRow, 0), 80);
       }
     } else if (e.key === 'Tab' && !e.shiftKey) {
@@ -143,7 +144,7 @@ const Estimation = () => {
         const nextRow = rowIndex + 1;
         if (nextRow < fields.length) focusCell(nextRow, 0);
         else {
-          append({ productId: 0, quantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 });
+          append({ productId: 0, quantity: '' as any, freeQuantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 });
           setTimeout(() => focusCell(nextRow, 0), 80);
         }
       }
@@ -173,7 +174,7 @@ const Estimation = () => {
       customerId: 0,
       rateType: 'Retail Rate',
       paymentModeId: 0,
-      items: [{ productId: 0, quantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 }],
+      items: [{ productId: 0, quantity: '' as any, freeQuantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 }],
       grossAmount: 0,
       totalDiscountPercent: '' as any,
       totalDiscount: '' as any,
@@ -213,6 +214,7 @@ const Estimation = () => {
       const posItems = editEstimationData.items.map((item: any) => ({
         productId: item.productId,
         quantity: item.quantity,
+        freeQuantity: Number(item.freeQuantity) || 0,
         stock: item.product?.currentStock || 0,
         rate: Number(item.rate),
         unit: item.product?.unit?.shortCode || 'Nos',
@@ -390,6 +392,7 @@ const Estimation = () => {
       items: validItems.map((item: any) => ({
         productId: Number(item.productId),
         quantity: Number(item.quantity),
+        freeQuantity: Number(item.freeQuantity || 0),
         rate: Number(item.rate),
         discount: Number(item.discAmt || 0),
         amount: Number(item.total),
@@ -491,7 +494,7 @@ const Estimation = () => {
         reset();
       } else if (e.key === 'F2') {
         e.preventDefault();
-        append({ productId: 0, quantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 });
+        append({ productId: 0, quantity: '' as any, freeQuantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 });
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -506,6 +509,7 @@ const Estimation = () => {
   const [isMobileEditItemOpen, setIsMobileEditItemOpen] = useState(false);
   const [mobileEditingIndex, setMobileEditingIndex] = useState<number | null>(null);
   const [mobileEditQty, setMobileEditQty] = useState('');
+  const [mobileEditFreeQty, setMobileEditFreeQty] = useState('');
   const [mobileEditRate, setMobileEditRate] = useState('');
   const [mobileEditDiscPct, setMobileEditDiscPct] = useState('');
 
@@ -537,6 +541,7 @@ const Estimation = () => {
       const newItem = {
         productId: Number(product.id),
         quantity: 1,
+        freeQuantity: 0,
         stock: Number(product.currentStock || 0),
         rate: rate > 0 ? rate : 0,
         unit: product.unit?.shortCode || product.unit?.name || 'Nos',
@@ -560,7 +565,7 @@ const Estimation = () => {
     const curQty = Number(it.quantity) || 0;
     if (curQty <= 1) {
       if (currentItems.length === 1) {
-        setValue('items.0', { productId: 0, quantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 }, { shouldValidate: true });
+        setValue('items.0', { productId: 0, quantity: '' as any, freeQuantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 }, { shouldValidate: true });
       } else {
         remove(originalIndex);
       }
@@ -576,7 +581,7 @@ const Estimation = () => {
   const handleMobileDeleteItem = (originalIndex: number) => {
     const currentItems = getValues('items') || [];
     if (currentItems.length === 1) {
-      setValue('items.0', { productId: 0, quantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 }, { shouldValidate: true });
+      setValue('items.0', { productId: 0, quantity: '' as any, freeQuantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 }, { shouldValidate: true });
     } else {
       remove(originalIndex);
     }
@@ -588,6 +593,7 @@ const Estimation = () => {
     if (!it) return;
     setMobileEditingIndex(originalIndex);
     setMobileEditQty(String(it.quantity || 1));
+    setMobileEditFreeQty(String(it.freeQuantity || 0));
     setMobileEditRate(String(it.rate || 0));
     setMobileEditDiscPct(String(it.discPercent || 0));
     setIsMobileEditItemOpen(true);
@@ -596,6 +602,7 @@ const Estimation = () => {
   const handleMobileSaveEdit = () => {
     if (mobileEditingIndex === null) return;
     const qty = parseFloat(mobileEditQty) || 1;
+    const freeQty = parseFloat(mobileEditFreeQty) || 0;
     const rate = parseFloat(mobileEditRate) || 0;
     const discPct = parseFloat(mobileEditDiscPct) || 0;
     const gross = qty * rate;
@@ -603,6 +610,7 @@ const Estimation = () => {
     const total = parseFloat((gross - discAmt).toFixed(2));
 
     setValue(`items.${mobileEditingIndex}.quantity`, qty, { shouldValidate: true });
+    setValue(`items.${mobileEditingIndex}.freeQuantity`, freeQty, { shouldValidate: true });
     setValue(`items.${mobileEditingIndex}.rate`, rate, { shouldValidate: true });
     setValue(`items.${mobileEditingIndex}.discPercent`, discPct, { shouldValidate: true });
     setValue(`items.${mobileEditingIndex}.discAmt`, discAmt, { shouldValidate: true });
@@ -626,6 +634,7 @@ const Estimation = () => {
   );
 
   const mobileCartTotalQty = validMobileCartItems.reduce((s: number, it: any) => s + (Number(it.quantity) || 0), 0);
+  const mobileCartTotalFreeQty = validMobileCartItems.reduce((s: number, it: any) => s + (Number(it.freeQuantity) || 0), 0);
 
   return (
     <div className="absolute inset-0 bg-[#F3F4F6] flex flex-col font-sans overflow-hidden z-10 print:static print:block print:overflow-visible print:h-auto print:bg-white">
@@ -802,7 +811,7 @@ const Estimation = () => {
         <div className="shrink-0 flex flex-wrap justify-end gap-2 p-2 bg-white border-b border-[#E5E7EB]">
           <button
             type="button"
-            onClick={() => append({ productId: 0, quantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 })}
+            onClick={() => append({ productId: 0, quantity: '' as any, freeQuantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 })}
             className="border border-[#1E3A8A] text-[#1E3A8A] hover:bg-[#1E3A8A] hover:text-white px-3 py-1 rounded flex items-center gap-1 text-[12px] transition-colors font-bold"
           >
             <Plus size={14} /> Add Row (F2)
@@ -842,6 +851,7 @@ const Estimation = () => {
                 <th className="px-2 py-2 text-center text-[12px] font-medium border border-[#334155] w-20">Unit</th>
 
                 <th className="px-2 py-2 text-center text-[12px] font-medium border border-[#334155] w-24">Qty</th>
+                <th className="px-2 py-2 text-center text-[12px] font-medium border border-[#334155] w-28 text-emerald-300">Free Qty</th>
                 <th className="px-2 py-2 text-center text-[12px] font-medium border border-[#334155] w-28">Rate</th>
                 <th className="px-2 py-2 text-center text-[12px] font-medium border border-[#334155] w-20">Disc %</th>
                 <th className="px-2 py-2 text-center text-[12px] font-medium border border-[#334155] w-24">Disc Amt</th>
@@ -886,27 +896,56 @@ const Estimation = () => {
                       data-row={index} data-col={1}
                       type="number" min="1" placeholder="0"
                       onFocus={(e) => e.target.select()}
-                      onKeyDown={(e) => handleCellKey(e, index, 1, 5)}
+                      onKeyDown={(e) => handleCellKey(e, index, 1, 6)}
                       className="w-full px-2 py-1 border border-[#D1D5DB] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] focus:bg-blue-50 rounded text-[13px] outline-none text-center transition-colors"
                     />
+                  </td>
+                  <td data-label="Free Qty" className="px-2 py-1 border-r border-[#E5E7EB] bg-emerald-50/40">
+                    <div className="flex items-center gap-1">
+                      <input
+                        {...register(`items.${index}.freeQuantity`)}
+                        data-row={index} data-col={2}
+                        type="number" min="0" step="any" placeholder="0"
+                        onFocus={(e) => e.target.select()}
+                        onKeyDown={(e) => handleCellKey(e, index, 2, 6)}
+                        className="w-full min-w-[44px] px-1.5 py-1 border border-emerald-300 bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded text-[13px] outline-none text-center font-semibold text-emerald-700 transition-colors"
+                      />
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        title="Buy 1 Get 1 (match paid Qty)"
+                        onClick={() => {
+                          const q = Number(watch(`items.${index}.quantity`)) || 1;
+                          const curFree = Number(watch(`items.${index}.freeQuantity`)) || 0;
+                          setValue(`items.${index}.freeQuantity`, curFree > 0 ? 0 : q);
+                        }}
+                        className={`shrink-0 px-1.5 py-1 rounded text-[10px] font-extrabold border transition-colors ${
+                          Number(watch(`items.${index}.freeQuantity`)) > 0
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white text-emerald-700 border-emerald-300 hover:bg-emerald-100'
+                        }`}
+                      >
+                        1+1
+                      </button>
+                    </div>
                   </td>
                   <td data-label="Rate" className="px-2 py-1 border-r border-[#E5E7EB]">
                     <input
                       {...register(`items.${index}.rate`)}
-                      data-row={index} data-col={2}
+                      data-row={index} data-col={3}
                       type="number" step="0.01" placeholder="0.00"
                       onFocus={(e) => e.target.select()}
-                      onKeyDown={(e) => handleCellKey(e, index, 2, 5)}
+                      onKeyDown={(e) => handleCellKey(e, index, 3, 6)}
                       className="w-full px-2 py-1 border border-[#CBD5E1] bg-white focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] focus:bg-blue-50 rounded text-[13px] outline-none text-right font-bold text-[#1E293B] transition-colors"
                     />
                   </td>
                   <td data-label="Disc %" className="px-2 py-1 border-r border-[#E5E7EB]">
                     <input
                       {...register(`items.${index}.discPercent`)}
-                      data-row={index} data-col={3}
+                      data-row={index} data-col={4}
                       type="number" step="0.01" placeholder="0"
                       onFocus={(e) => e.target.select()}
-                      onKeyDown={(e) => handleCellKey(e, index, 3, 5)}
+                      onKeyDown={(e) => handleCellKey(e, index, 4, 6)}
                       onChange={(e) => {
                         register(`items.${index}.discPercent`).onChange(e);
                         const pct = Number(e.target.value) || 0;
@@ -921,10 +960,10 @@ const Estimation = () => {
                   <td data-label="Disc Amt" className="px-2 py-1 border-r border-[#E5E7EB]">
                     <input
                       {...register(`items.${index}.discAmt`)}
-                      data-row={index} data-col={4}
+                      data-row={index} data-col={5}
                       type="number" step="0.01" placeholder="0.00"
                       onFocus={(e) => e.target.select()}
-                      onKeyDown={(e) => handleCellKey(e, index, 4, 5)}
+                      onKeyDown={(e) => handleCellKey(e, index, 5, 6)}
                       onChange={(e) => {
                         register(`items.${index}.discAmt`).onChange(e);
                         const amt = Number(e.target.value) || 0;
@@ -949,7 +988,7 @@ const Estimation = () => {
                     <div className="flex justify-center gap-2">
                       <button
                         type="button"
-                        onClick={() => append({ productId: 0, quantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 })}
+                        onClick={() => append({ productId: 0, quantity: '' as any, freeQuantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 })}
                         className="bg-[#10B981] text-white p-1.5 rounded hover:bg-[#059669] transition-colors shadow-sm"
                         title="Add Row"
                       >
@@ -980,7 +1019,14 @@ const Estimation = () => {
               <div className="flex flex-col md:flex-row items-stretch md:items-center md:justify-start gap-4 md:gap-6">
 
                 <div className="w-full md:w-56 flex flex-col gap-1">
-                  <label className="text-[13px] font-extrabold text-[#1F2937] uppercase">Total Quantity:</label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[13px] font-extrabold text-[#1F2937] uppercase">Total Quantity:</label>
+                    {watch('items').reduce((acc: number, item: any) => acc + (Number(item.freeQuantity) || 0), 0) > 0 && (
+                      <span className="text-[11px] font-extrabold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700">
+                        +{watch('items').reduce((acc: number, item: any) => acc + (Number(item.freeQuantity) || 0), 0)} Free
+                      </span>
+                    )}
+                  </div>
                   <input
                     value={watch('items').reduce((acc: number, item: any) => acc + (Number(item.quantity) || 0), 0)}
                     readOnly
@@ -1067,7 +1113,7 @@ const Estimation = () => {
             <div className="flex flex-nowrap justify-between sm:justify-center gap-1 sm:gap-2 w-full md:w-auto">
               <button
                 type="button"
-                onClick={() => append({ productId: 0, quantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 })}
+                onClick={() => append({ productId: 0, quantity: '' as any, freeQuantity: '' as any, stock: 0, rate: '' as any, unit: 'Nos', discPercent: '' as any, discAmt: '' as any, total: 0 })}
                 className="bg-[#2563EB] text-white text-[10px] sm:text-[11px] font-bold px-2 sm:px-3 py-1.5 rounded-sm flex items-center gap-1 cursor-pointer hover:bg-[#1D4ED8] whitespace-nowrap"
               >
                 <span className="opacity-70 border-r border-[#60A5FA] pr-1 mr-1">F2</span> Add Row
@@ -1196,6 +1242,11 @@ const Estimation = () => {
                       <div className="flex items-center gap-1 bg-indigo-50 border border-indigo-200 text-[#312E81] px-2.5 py-1 rounded-lg font-black text-xs">
                         <ShoppingCart size={13} />
                         <span>{inCart.quantity}</span>
+                        {Number(inCart.freeQuantity) > 0 && (
+                          <span className="ml-0.5 px-1 rounded bg-emerald-600 text-white text-[10px]">
+                            +{Number(inCart.freeQuantity)}
+                          </span>
+                        )}
                       </div>
                     ) : (
                       <div className="flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold text-white shadow-sm bg-[#312E81]">
@@ -1229,6 +1280,7 @@ const Estimation = () => {
                 </p>
                 <p className="text-xs text-indigo-200 font-medium">
                   {validMobileCartItems.length} item{validMobileCartItems.length !== 1 ? 's' : ''}
+                  {mobileCartTotalFreeQty > 0 && ` (+${mobileCartTotalFreeQty} Free)`}
                 </p>
               </div>
             </div>
@@ -1309,6 +1361,11 @@ const Estimation = () => {
                             >
                               <PlusCircle size={22} />
                             </button>
+                            {Number(item.freeQuantity) > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-extrabold text-[11px]">
+                                +{Number(item.freeQuantity)} Free
+                              </span>
+                            )}
                             <button
                               type="button"
                               onClick={() => handleMobileDeleteItem(item.originalIndex)}
@@ -1395,7 +1452,12 @@ const Estimation = () => {
                 <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-2">
                   <div className="flex justify-between text-xs text-slate-500 font-semibold">
                     <span>Total Items:</span>
-                    <span className="text-slate-800 font-bold">{mobileCartTotalQty}</span>
+                    <span className="text-slate-800 font-bold">
+                      {mobileCartTotalQty}
+                      {mobileCartTotalFreeQty > 0 && (
+                        <span className="ml-1 text-emerald-600">(+{mobileCartTotalFreeQty} Free)</span>
+                      )}
+                    </span>
                   </div>
                   <div className="flex justify-between text-xs text-slate-500 font-semibold">
                     <span>Gross Amount:</span>
@@ -1536,15 +1598,40 @@ const Estimation = () => {
                 </button>
               </div>
               <div className="p-4 space-y-3.5">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Quantity</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={mobileEditQty}
-                    onChange={(e) => setMobileEditQty(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-base font-bold text-slate-800 outline-none focus:border-indigo-500 text-right"
-                  />
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Quantity</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={mobileEditQty}
+                      onChange={(e) => setMobileEditQty(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl text-base font-bold text-slate-800 outline-none focus:border-indigo-500 text-right"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-[11px] font-bold text-emerald-600 uppercase">Free Qty</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const curFree = parseFloat(mobileEditFreeQty) || 0;
+                          setMobileEditFreeQty(curFree > 0 ? '0' : (mobileEditQty || '1'));
+                        }}
+                        className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700"
+                      >
+                        1+1
+                      </button>
+                    </div>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={mobileEditFreeQty}
+                      onChange={(e) => setMobileEditFreeQty(e.target.value)}
+                      className="w-full px-3 py-2 border border-emerald-300 bg-emerald-50/40 rounded-xl text-base font-bold text-emerald-700 outline-none focus:border-emerald-500 text-right"
+                    />
+                  </div>
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Rate ({settings?.currencySymbol || '₹'})</label>
@@ -1707,7 +1794,10 @@ const Estimation = () => {
                   return (
                     <tr key={idx}>
                       <td className="py-0.5 pr-1">{product?.name || ''}</td>
-                      <td className="text-center py-0.5">{item.quantity}</td>
+                      <td className="text-center py-0.5">
+                        {item.quantity}
+                        {Number(item.freeQuantity) > 0 && <span className="font-bold"> +{Number(item.freeQuantity)}F</span>}
+                      </td>
                       <td className="text-right py-0.5">{Number(item.rate || 0).toFixed(2)}</td>
                       <td className="text-right py-0.5">{Number(item.total || 0).toFixed(2)}</td>
                     </tr>
@@ -1810,7 +1900,12 @@ const Estimation = () => {
                           <span className="font-bold text-slate-800">{product?.name || ''}</span>
                           {product?.code && <span className="text-slate-500 ml-2">({product.code})</span>}
                         </td>
-                        <td className="py-3 px-4 text-center text-slate-600 font-medium">{item.quantity} {item.unit || 'Nos'}</td>
+                        <td className="py-3 px-4 text-center text-slate-600 font-medium">
+                          {item.quantity} {item.unit || 'Nos'}
+                          {Number(item.freeQuantity) > 0 && (
+                            <span className="ml-1 text-emerald-700 font-bold">(+{Number(item.freeQuantity)} Free)</span>
+                          )}
+                        </td>
                         <td className="py-3 px-4 text-right text-slate-600">{Number(item.rate || 0).toFixed(2)}</td>
                         <td className="py-3 px-4 text-right font-bold text-slate-800">{Number(item.total || 0).toFixed(2)}</td>
                       </tr>

@@ -75,7 +75,8 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
       doc.text(String(idx + 1), col + 2, y);
       doc.setFont('helvetica', 'bold'); doc.text(item.product?.name || '', col + 10, y, { maxWidth: 80 });
       doc.setFont('helvetica', 'normal');
-      doc.text(`${item.quantity} ${item.product?.unit?.shortCode || 'Nos'}`, col + 100, y, { align: 'center' });
+      const freeQty = Number(item.freeQuantity) || 0;
+      doc.text(`${item.quantity}${freeQty > 0 ? ` +${freeQty}F` : ''} ${item.product?.unit?.shortCode || 'Nos'}`, col + 100, y, { align: 'center' });
       doc.text(Number(item.rate || 0).toFixed(2), col + 130, y, { align: 'right' });
       doc.setFont('helvetica', 'bold'); doc.text(Number(item.amount || 0).toFixed(2), W - margin, y, { align: 'right' });
       y += lineH + 2;
@@ -212,7 +213,15 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
                         <span className="font-bold text-[13px] text-gray-900 shrink-0">{formatCurrency(item.amount)}</span>
                       </div>
                       <div className="flex items-center justify-between text-[11px] text-gray-600 mt-1">
-                        <span>{item.quantity} {item.product?.unit?.name || 'Nos'} × {formatCurrency(item.rate)}</span>
+                        <span>
+                          {item.quantity} {item.product?.unit?.name || 'Nos'}
+                          {Number(item.freeQuantity) > 0 && (
+                            <span className="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-[10px]">
+                              +{Number(item.freeQuantity)} Free
+                            </span>
+                          )}
+                          {' '}× {formatCurrency(item.rate)}
+                        </span>
                         {item.discount > 0 && <span className="text-red-500 font-medium">Disc: -{formatCurrency(item.discount)}</span>}
                       </div>
                     </div>
@@ -238,7 +247,14 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
                         <tr key={idx} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
                           <td className="py-3 px-2 font-medium text-gray-600">{item.product?.code || '-'}</td>
                           <td className="py-3 px-2 font-bold text-gray-800">{item.product?.name}</td>
-                          <td className="py-3 px-2 text-right">{item.quantity}</td>
+                          <td className="py-3 px-2 text-right">
+                            <span>{item.quantity}</span>
+                            {Number(item.freeQuantity) > 0 && (
+                              <span className="ml-1 inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-[10px]">
+                                +{Number(item.freeQuantity)} Free
+                              </span>
+                            )}
+                          </td>
                           <td className="py-3 px-2 text-center text-gray-500">{item.product?.unit?.name || 'Nos'}</td>
                           <td className="py-3 px-2 text-right font-medium">{formatCurrency(item.rate)}</td>
                           <td className="py-3 px-2 text-right text-red-500">{item.discount > 0 ? formatCurrency(item.discount) : '-'}</td>
