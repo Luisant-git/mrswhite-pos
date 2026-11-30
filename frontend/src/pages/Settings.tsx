@@ -35,6 +35,7 @@ const storeSettingsSchema = z.object({
   taxType: z.string().optional().default('exclusive'),
   enableCustomerWiseRate: z.boolean().optional().default(false),
   estimationStockMaintain: z.boolean().optional().default(false),
+  estimationShowGst: z.boolean().optional().default(false),
   enableService: z.boolean().optional().default(false),
   enableUnifiedPOS: z.boolean().optional().default(false),
   enableInvoiceEdit: z.boolean().optional().default(false),
@@ -134,6 +135,7 @@ const Settings = () => {
         taxType: settings.taxType || 'exclusive',
         enableCustomerWiseRate: settings.enableCustomerWiseRate || false,
         estimationStockMaintain: settings.estimationStockMaintain || false,
+        estimationShowGst: settings.estimationShowGst || false,
         enableService: settings.enableService || false,
         enableUnifiedPOS: settings.enableUnifiedPOS || false,
         enableInvoiceEdit: settings.enableInvoiceEdit || false,
@@ -497,6 +499,11 @@ const Settings = () => {
                     <span className="text-[13px] font-bold text-[#334155]">Maintain Stock on Estimation</span>
                   </label>
                   <p className="text-xs text-gray-500 italic ml-6 -mt-3">If enabled, creating an estimation will dynamically deduct from product inventory exactly like a regular sale.</p>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" {...registerStore('estimationShowGst')} className="w-4 h-4 rounded border-gray-300 text-amber-600 focus:ring-amber-500" />
+                    <span className="text-[13px] font-bold text-[#334155]">Show GST Calculation in Estimation Entry Table</span>
+                  </label>
+                  <p className="text-xs text-gray-500 italic ml-6 -mt-3">If enabled, Estimation entry shows GST % and With-GST total inside the form table for reference only. Saved and printed Estimation bills remain without GST.</p>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input type="checkbox"
                       checked={!!watchStore('enableInvoiceEdit')}

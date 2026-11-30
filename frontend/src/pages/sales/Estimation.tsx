@@ -284,6 +284,22 @@ const Estimation = () => {
   };
   const watchPaymentModeId = watch('paymentModeId');
   const isCashMode = paymentModes.find((p: any) => p.id === Number(watchPaymentModeId))?.name?.toLowerCase() === 'cash';
+  const showEstimationGst = !!settings?.estimationShowGst;
+
+  const getItemGstPreview = (item: any) => {
+    const product = products.find((p: any) => p.id === Number(item?.productId));
+    const gstPercent = Number(product?.taxPercent) || 0;
+    const rowSubtotal = Math.max(0, (Number(item?.quantity) || 0) * (Number(item?.rate) || 0) - (Number(item?.discAmt) || 0));
+    const gstAmt = Number(((rowSubtotal * gstPercent) / 100).toFixed(2));
+    const withGstTotal = Number((rowSubtotal + gstAmt).toFixed(2));
+    return { gstPercent, gstAmt, withGstTotal };
+  };
+
+  const totalPreviewGst = showEstimationGst
+    ? Number((items || []).reduce((sum: number, item: any) => (
+        Number(item?.productId) > 0 ? sum + getItemGstPreview(item).gstAmt : sum
+      ), 0).toFixed(2))
+    : 0;
 
   // Calculations
   useEffect(() => {
@@ -860,6 +876,13 @@ const Estimation = () => {
                 <th className="px-2 py-2 text-center text-[12px] font-medium border border-[#334155] w-24">Disc Amt</th>
 
                 <th className="px-2 py-2 text-center text-[12px] font-medium border border-[#334155] w-32">Total</th>
+                {showEstimationGst && (
+                  <>
+                    <th className="px-2 py-2 text-center text-[12px] font-medium border border-[#334155] w-16 text-amber-300">GST %</th>
+                    <th className="px-2 py-2 text-center text-[12px] font-medium border border-[#334155] w-24 text-amber-300">GST Amt</th>
+                    <th className="px-2 py-2 text-center text-[12px] font-medium border border-[#334155] w-28 text-amber-300">With GST</th>
+                  </>
+                )}
                 <th className="px-2 py-2 text-center text-[12px] font-medium border border-[#334155] w-16">Act</th>
               </tr>
             </thead>
@@ -987,6 +1010,22 @@ const Estimation = () => {
                   <td data-label="Total" className="px-2 py-1 border-r border-[#E5E7EB]">
                     <input {...register(`items.${index}.total`)} type="number" readOnly tabIndex={-1} className="w-full px-2 py-1 bg-transparent text-[13px] outline-none text-right font-bold" />
                   </td>
+                  {showEstimationGst && (() => {
+                    const { gstPercent, gstAmt, withGstTotal } = getItemGstPreview(watch(`items.${index}`));
+                    return (
+                      <>
+                        <td data-label="GST %" className="px-2 py-1 border-r border-[#E5E7EB] bg-amber-50/40 text-center text-[12px] font-bold text-amber-800">
+                          {gstPercent}%
+                        </td>
+                        <td data-label="GST Amt" className="px-2 py-1 border-r border-[#E5E7EB] bg-amber-50/40 text-right text-[12px] font-semibold text-amber-800">
+                          {gstAmt.toFixed(2)}
+                        </td>
+                        <td data-label="With GST" className="px-2 py-1 border-r border-[#E5E7EB] bg-amber-50/60 text-right text-[13px] font-extrabold text-amber-900">
+                          {withGstTotal.toFixed(2)}
+                        </td>
+                      </>
+                    );
+                  })()}
                   <td data-label="Action" className="px-2 py-1 text-center">
                     <div className="flex justify-center gap-2">
                       <button
@@ -1089,6 +1128,27 @@ const Estimation = () => {
                     className="w-full px-3 py-2 border-2 border-[#D1D5DB] bg-[#F3F4F6] rounded text-[18px] outline-none text-right font-bold text-gray-800"
                   />
                 </div>
+
+                {showEstimationGst && (
+                  <>
+                    <div className="w-full md:w-44 flex flex-col gap-1">
+                      <label className="text-[12px] font-extrabold text-amber-800 uppercase">Est. GST (Ref):</label>
+                      <input
+                        value={totalPreviewGst.toFixed(2)}
+                        readOnly
+                        className="w-full px-3 py-2 border-2 border-amber-300 bg-amber-50 rounded text-[18px] outline-none text-right font-bold text-amber-800"
+                      />
+                    </div>
+                    <div className="w-full md:w-48 flex flex-col gap-1">
+                      <label className="text-[12px] font-extrabold text-amber-900 uppercase">With GST (Ref):</label>
+                      <input
+                        value={(Number(watch('netAmount') || 0) + totalPreviewGst).toFixed(2)}
+                        readOnly
+                        className="w-full px-3 py-2 border-2 border-amber-400 bg-amber-100/70 rounded text-[18px] outline-none text-right font-black text-amber-900"
+                      />
+                    </div>
+                  </>
+                )}
 
 
 
@@ -1324,6 +1384,9 @@ const Estimation = () => {
                       const itemName = prod?.name || `Product #${item.productId}`;
                       const itemCode = prod?.code || '';
                       const discPercent = Number(item.discPercent) || 0;
+                      const { gstPercent, gstAmt, withGstTotal } = showEstimationGst
+                        ? getItemGstPreview(item)
+                        : { gstPercent: 0, gstAmt: 0, withGstTotal: 0 };
 
                       return (
                         <div key={item.originalIndex} className="bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-2">
@@ -1337,6 +1400,11 @@ const Estimation = () => {
                                 {itemCode && `${itemCode} · `}Rate: {formatCurrency(item.rate)}
                                 {discPercent > 0 && ` · Disc: ${discPercent}%`}
                               </p>
+                              {showEstimationGst && gstPercent > 0 && (
+                                <p className="text-[11px] text-amber-700 font-semibold mt-0.5">
+                                  GST {gstPercent}%: +{formatCurrency(gstAmt)} · With GST: {formatCurrency(withGstTotal)}
+                                </p>
+                              )}
                             </div>
                             <div className="text-right">
                               <p className="text-sm font-extrabold text-emerald-600">
@@ -1471,6 +1539,18 @@ const Estimation = () => {
                       <span>Total Discount:</span>
                       <span>- {formatCurrency(watch('totalDiscount') || 0)}</span>
                     </div>
+                  )}
+                  {showEstimationGst && (
+                    <>
+                      <div className="flex justify-between text-xs text-amber-700 font-semibold">
+                        <span>Est. GST (Ref Only):</span>
+                        <span>+ {formatCurrency(totalPreviewGst)}</span>
+                      </div>
+                      <div className="flex justify-between text-xs text-amber-800 font-bold">
+                        <span>With GST Total (Ref):</span>
+                        <span>{formatCurrency(Number(watch('netAmount') || 0) + totalPreviewGst)}</span>
+                      </div>
+                    </>
                   )}
                   <div className="border-t border-slate-200 pt-2.5 flex justify-between items-center">
                     <span className="text-sm font-extrabold text-slate-800 uppercase tracking-wide">Net Amount:</span>
@@ -1668,6 +1748,19 @@ const Estimation = () => {
                     )}
                   </span>
                 </div>
+                {showEstimationGst && mobileEditingIndex !== null && (() => {
+                  const editItem = getValues(`items.${mobileEditingIndex}`);
+                  const editProd = products.find((p: any) => p.id === Number(editItem?.productId));
+                  const gstPct = Number(editProd?.taxPercent) || 0;
+                  const baseAmt = ((parseFloat(mobileEditQty) || 0) * (parseFloat(mobileEditRate) || 0)) * (1 - (parseFloat(mobileEditDiscPct) || 0) / 100);
+                  const withGstAmt = baseAmt + (baseAmt * gstPct) / 100;
+                  return (
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex justify-between items-center">
+                      <span className="text-xs font-bold text-amber-800">With GST ({gstPct}% Ref)</span>
+                      <span className="text-sm font-black text-amber-900">{formatCurrency(withGstAmt)}</span>
+                    </div>
+                  );
+                })()}
                 <button
                   type="button"
                   onClick={handleMobileSaveEdit}

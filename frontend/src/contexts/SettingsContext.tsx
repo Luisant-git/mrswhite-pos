@@ -29,6 +29,7 @@ interface Settings {
   estimationUpiId?: string;
   printFormat?: string;
   estimationStockMaintain?: boolean;
+  estimationShowGst?: boolean;
   enableService?: boolean;
   serviceInvoicePrefix?: string;
   servicePrintFormat?: string;

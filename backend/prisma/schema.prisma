@@ -560,6 +560,7 @@ model Settings {
   taxType                 String? @default("exclusive")
   enableCustomerWiseRate  Boolean @default(false)
   estimationStockMaintain Boolean @default(false)
+  estimationShowGst       Boolean @default(false)
   enableService           Boolean @default(false)
   serviceInvoicePrefix    String  @default("SRV-")
   servicePrintFormat      String  @default("thermal")
