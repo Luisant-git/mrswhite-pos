@@ -37,14 +37,14 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
       return { rate: rawRate, amount: itemAmt };
     }
     if (itemDisc === 0) {
-      const rateWithGst = Number((rawRate * (1 + gstRate / 100)).toFixed(2));
+      const rateWithGst = Math.round(rawRate * (1 + gstRate / 100));
       const amountWithGst = Number((qty * rateWithGst).toFixed(2));
       return { rate: rateWithGst, amount: amountWithGst };
     }
-    const amountWithGst = Number((itemAmt * (1 + gstRate / 100)).toFixed(2));
+    const amountWithGst = Math.round(itemAmt * (1 + gstRate / 100));
     const rateWithGst = qty > 0
       ? Number((amountWithGst / qty).toFixed(2))
-      : Number((rawRate * (1 + gstRate / 100)).toFixed(2));
+      : Math.round(rawRate * (1 + gstRate / 100));
     return { rate: rateWithGst, amount: amountWithGst };
   };
 

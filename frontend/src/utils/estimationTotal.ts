@@ -20,13 +20,14 @@ export function getEstimationDisplayTotal(est: any, estimationShowGst?: boolean)
       const gst = Number(it.product?.taxPercent) || 0;
       if (gst <= 0) return sum + amt;
       if (disc === 0) {
-        const rateWithGst = Number((rate * (1 + gst / 100)).toFixed(2));
+        const rateWithGst = Math.round(rate * (1 + gst / 100));
         return sum + Number((qty * rateWithGst).toFixed(2));
       }
-      return sum + Number((amt * (1 + gst / 100)).toFixed(2));
+      return sum + Math.round(amt * (1 + gst / 100));
     }, 0);
     return Math.max(0, Math.round(itemsWithGst - discount));
   }
 
   return Math.max(0, Math.round(rawGrand));
 }
+

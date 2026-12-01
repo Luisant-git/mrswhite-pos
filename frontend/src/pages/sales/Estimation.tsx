@@ -273,13 +273,13 @@ const Estimation = () => {
     let rateWithGst: number;
     let withGstTotal: number;
     if (discAmt === 0) {
-      rateWithGst = Number((rate * (1 + gstPercent / 100)).toFixed(2));
+      rateWithGst = Math.round(rate * (1 + gstPercent / 100));
       withGstTotal = Number((qty * rateWithGst).toFixed(2));
     } else {
-      withGstTotal = Number((rowSubtotal * (1 + gstPercent / 100)).toFixed(2));
+      withGstTotal = Math.round(rowSubtotal * (1 + gstPercent / 100));
       rateWithGst = qty > 0
         ? Number((withGstTotal / qty).toFixed(2))
-        : Number((rate * (1 + gstPercent / 100)).toFixed(2));
+        : Math.round(rate * (1 + gstPercent / 100));
     }
     const gstAmt = Number((withGstTotal - rowSubtotal).toFixed(2));
     return { gstPercent, gstAmt, rateWithGst, withGstTotal };

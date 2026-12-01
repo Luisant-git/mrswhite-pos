@@ -323,13 +323,13 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
       let lineTotalWithGst: number;
       let rateWithGst: number;
       if (itemDisc === 0) {
-        rateWithGst = Number((rawRate * (1 + gstRate / 100)).toFixed(2));
+        rateWithGst = Math.round(rawRate * (1 + gstRate / 100));
         lineTotalWithGst = Number((qty * rateWithGst).toFixed(2));
       } else {
-        lineTotalWithGst = Number((itemAmt * (1 + gstRate / 100)).toFixed(2));
+        lineTotalWithGst = Math.round(itemAmt * (1 + gstRate / 100));
         rateWithGst = qty > 0
           ? Number((lineTotalWithGst / qty).toFixed(2))
-          : Number((rawRate * (1 + gstRate / 100)).toFixed(2));
+          : Math.round(rawRate * (1 + gstRate / 100));
       }
       return {
         itemAmt,
