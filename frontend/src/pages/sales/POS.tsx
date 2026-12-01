@@ -1835,7 +1835,7 @@ const POS = () => {
                   />
                 </div>
 
-                <div className="w-full md:w-36 flex flex-col gap-1">
+                {/* <div className="w-full md:w-36 flex flex-col gap-1">
                   <label className="text-[13px] font-extrabold text-[#1F2937] uppercase">Freight (+):</label>
                   <input
                     {...register('freightCharges')}
@@ -1855,7 +1855,7 @@ const POS = () => {
                     placeholder="0.00"
                     className="w-full px-3 py-2 border-2 border-[#D1D5DB] rounded text-[16px] outline-none focus:border-[#3B82F6] text-right font-bold text-gray-800"
                   />
-                </div>
+                </div> */}
 
                 <div className="w-full md:w-72 flex flex-col gap-1 ml-auto">
                   <label className="text-[14px] font-black text-[#1E3A8A] uppercase">NET AMOUNT:</label>
