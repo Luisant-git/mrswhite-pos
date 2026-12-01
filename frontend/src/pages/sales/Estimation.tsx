@@ -7,14 +7,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, Trash2, Save, X, Printer, RefreshCw, List, UserPlus, AlertTriangle, FileText, Search, ShoppingCart, User, CheckCircle, MinusCircle, PlusCircle, ChevronRight } from 'lucide-react';
 import { useSettings } from '../../contexts/SettingsContext';
 import toast from 'react-hot-toast';
-import { QRCodeSVG } from 'qrcode.react';
 import api from '../../services/api';
 import SearchableSelect from '../../components/SearchableSelect';
 import ShortcutHelpButton from '../../components/ShortcutHelp';
 import LeaveConfirmModal from '../../components/LeaveConfirmModal';
+import InvoicePrintModal from '../../components/InvoicePrintModal';
 import Select from 'react-select';
-// @ts-ignore
-import html2pdf from 'html2pdf.js';
 
 const indianStates = [
   "01 - Jammu & Kashmir", "02 - Himachal Pradesh", "03 - Punjab", "04 - Chandigarh",
@@ -26,29 +24,6 @@ const indianStates = [
   "30 - Goa", "31 - Lakshadweep", "32 - Kerala", "33 - Tamil Nadu", "34 - Puducherry",
   "35 - Andaman & Nicobar Islands", "36 - Telangana", "37 - Andhra Pradesh", "38 - Ladakh"
 ];
-
-const numberToWords = (num: number): string => {
-  if (!num || num === 0) return "ZERO";
-  const a = ["", "ONE ", "TWO ", "THREE ", "FOUR ", "FIVE ", "SIX ", "SEVEN ", "EIGHT ", "NINE ", "TEN ", "ELEVEN ", "TWELVE ", "THIRTEEN ", "FOURTEEN ", "FIFTEEN ", "SIXTEEN ", "SEVENTEEN ", "EIGHTEEN ", "NINETEEN "];
-  const b = ["", "", "TWENTY ", "THIRTY ", "FORTY ", "FIFTY ", "SIXTY ", "SEVENTY ", "EIGHTY ", "NINETY "];
-
-  const convertWhole = (n: number): string => {
-    if (n < 20) return a[n];
-    if (n < 100) return b[Math.floor(n / 10)] + (n % 10 !== 0 ? a[n % 10] : "");
-    if (n < 1000) return a[Math.floor(n / 100)] + "HUNDRED " + (n % 100 !== 0 ? convertWhole(n % 100) : "");
-    if (n < 1000000) return convertWhole(Math.floor(n / 1000)) + "THOUSAND " + (n % 1000 !== 0 ? convertWhole(n % 1000) : "");
-    return n.toString(); // Fallback for very large numbers
-  };
-
-  const wholePart = Math.floor(Number(num));
-  const cents = Math.round((Number(num) - wholePart) * 100);
-
-  let res = convertWhole(wholePart) || "";
-  if (cents > 0) {
-    res += `AND CENTS ${convertWhole(cents) || ""}`;
-  }
-  return res ? res.trim() : "";
-};
 
 const estimationItemSchema = z.object({
   productId: z.coerce.number().min(0),
@@ -115,6 +90,8 @@ const Estimation = () => {
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [pendingSavePayload, setPendingSavePayload] = useState<any>(null);
   const printAfterSaveRef = useRef(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printData, setPrintData] = useState<any>(null);
 
   const focusCell = (row: number, col: number) => {
     if (col === 0) {
@@ -313,12 +290,6 @@ const Estimation = () => {
         Number(item?.productId) > 0 ? sum + getItemGstPreview(item).gstAmt : sum
       ), 0).toFixed(2))
     : 0;
-  const receiptSubtotal = showEstimationGst
-    ? Number(((Number(watch('grossAmount') || 0)) + totalPreviewGst).toFixed(2))
-    : Number(watch('grossAmount') || 0);
-  const receiptGrandTotal = showEstimationGst
-    ? Math.max(0, Math.round(receiptSubtotal - (Number(watchTotalDiscount) || 0)))
-    : Number(watch('netAmount') || 0);
 
   // Calculations
   useEffect(() => {
@@ -392,22 +363,30 @@ const Estimation = () => {
 
   const createMutation = useMutation({
     mutationFn: (data: any) => editId ? api.put(`/estimations/${editId}`, data) : api.post('/estimations', data),
-    onSuccess: () => {
+    onSuccess: (res: any) => {
       toast.success(editId ? 'Estimation updated successfully!' : 'Estimation recorded successfully!');
 
-      // Conditionally print the bill
       setTimeout(async () => {
         if (printAfterSaveRef.current) {
-          window.print();
+          try {
+            const savedId = res?.data?.id || editId;
+            if (savedId) {
+              const estRes = await api.get(`/estimations/${savedId}`);
+              setPrintData(estRes.data);
+              setShowPrintModal(true);
+            }
+          } catch (err) {
+            console.error('Failed to fetch estimation for printing', err);
+          }
         }
         reset();
 
-        // Manually fetch and inject the new invoice number for the next estimation
-        const res = await api.get('/estimations/next-estimation-no');
-        if (res.data?.estimationNo) {
-          setValue('estimationNo', res.data.estimationNo);
+        const nextRes = await api.get('/estimations/next-estimation-no');
+        if (nextRes.data?.estimationNo) {
+          setValue('estimationNo', nextRes.data.estimationNo);
         }
 
+        queryClient.invalidateQueries({ queryKey: ['estimations'] });
         queryClient.invalidateQueries({ queryKey: ['products'] });
         queryClient.invalidateQueries({ queryKey: ['nextEstimationNo'] });
       }, 100);
@@ -1228,7 +1207,7 @@ const Estimation = () => {
       </div>
 
       {/* ─── MOBILE VIEW (< MD) ─── */}
-      <div className="md:hidden flex flex-col flex-1 min-h-0 overflow-hidden relative bg-[#F3F4F6]">
+      <div className="md:hidden flex flex-col flex-1 min-h-0 overflow-hidden relative bg-[#F3F4F6] print:hidden">
         {/* Mobile Header */}
         <div className="bg-gradient-to-r from-[#1E1B4B] to-[#312E81] text-white px-4 py-3 shrink-0 shadow-md">
           <div className="flex justify-between items-center">
@@ -1861,240 +1840,18 @@ const Estimation = () => {
         </div>
       )}
 
-      {/* Printable Receipt */}
-      <div id="printable-receipt" className={`hidden bg-white text-black font-sans ${settings?.printFormat === 'Thermal' ? 'print:block w-[80mm] text-[11px] p-2' : settings?.printFormat === 'A5' ? 'print:flex flex-col text-[11px] w-full max-w-[560px] mx-auto p-5 print:h-[205mm] box-border' : 'print:flex flex-col text-[12px] w-full max-w-[800px] mx-auto p-8 print:h-[257mm] box-border'}`}>
-        {settings?.printFormat === 'Thermal' ? (
-          /* ── THERMAL LAYOUT ── */
-          <div style={{ fontFamily: "'Inter', sans-serif", width: '80mm' }}>
-            <style>{`@media print { @page { size: 80mm auto; margin: 4mm; } }`}</style>
-            <div className="text-center mb-2">
-              {settings?.logoImage && <img src={settings.logoImage} alt="Logo" className="h-12 mx-auto mb-1 object-contain" />}
-              <div className="font-bold text-[13px] uppercase">{settings?.shopName || 'POS Suite 360'}</div>
-              {settings?.shopAddress && <div className="text-[10px]">{settings.shopAddress}</div>}
-              {settings?.phone && <div className="text-[10px]">Tel: {settings.phone}</div>}
-              {settings?.gstin && <div className="text-[10px]">GSTIN: {settings.gstin}</div>}
-              <div className="font-bold text-[12px] mt-1">ESTIMATION</div>
-              <div className="text-[10px]">Est No: #{watch('estimationNo')}</div>
-              <div className="text-[10px]">Date: {watch('date')}</div>
-            </div>
-            <div className="border-t border-dashed border-black my-1" />
-            {selectedCustomer && selectedCustomer.name !== 'Cash Customer' && (
-              <div className="text-[10px] mb-1">
-                <div className="font-bold">{selectedCustomer.name}</div>
-                {selectedCustomer.phone && <div>Ph: {selectedCustomer.phone}</div>}
-              </div>
-            )}
-            <div className="border-t border-dashed border-black my-1" />
-            <table className="w-full text-[10px]">
-              <thead>
-                <tr className="border-b border-black">
-                  <th className="text-left py-0.5">Item</th>
-                  <th className="text-center py-0.5">Qty</th>
-                  <th className="text-right py-0.5">Rate</th>
-                  <th className="text-right py-0.5">Amt</th>
-                </tr>
-              </thead>
-              <tbody>
-                {watch('items').filter((i: any) => Number(i.productId) > 0).map((item: any, idx: number) => {
-                  const product = products.find((p: any) => p.id === Number(item.productId));
-                  const gstInfo = showEstimationGst ? getItemGstPreview(item) : null;
-                  const dispRate = gstInfo ? gstInfo.rateWithGst : Number(item.rate || 0);
-                  const dispAmt = gstInfo ? gstInfo.withGstTotal : Number(item.total || 0);
-                  return (
-                    <tr key={idx}>
-                      <td className="py-0.5 pr-1">{product?.name || ''}</td>
-                      <td className="text-center py-0.5">
-                        {item.quantity}
-                        {Number(item.freeQuantity) > 0 && <span className="font-bold"> +{Number(item.freeQuantity)}F</span>}
-                      </td>
-                      <td className="text-right py-0.5">{dispRate.toFixed(2)}</td>
-                      <td className="text-right py-0.5">{dispAmt.toFixed(2)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            <div className="border-t border-dashed border-black my-1" />
-            <div className="text-[10px] flex justify-between"><span>Subtotal:</span><span>{receiptSubtotal.toFixed(2)}</span></div>
-            {Number(watch('totalDiscount')) > 0 && (
-              <div className="text-[10px] flex justify-between"><span>Discount:</span><span>-{Number(watch('totalDiscount') || 0).toFixed(2)}</span></div>
-            )}
-            <div className="border-t border-black my-1" />
-            <div className="text-[12px] font-bold flex justify-between"><span>TOTAL:</span><span>{settings?.currencySymbol || 'RM'} {receiptGrandTotal.toFixed(2)}</span></div>
-            <div className="text-[9px] text-center mt-1">{numberToWords(receiptGrandTotal)} ONLY</div>
-            <div className="border-t border-dashed border-black my-1" />
-            {settings?.estimationNotes && (
-              <div className="text-[9px] mt-1" dangerouslySetInnerHTML={{ __html: settings.estimationNotes }} />
-            )}
-            <div className="text-[10px] text-center mt-2">Thank you!</div>
-          </div>
-        ) : (
-          <div
-            className="flex flex-col flex-1 bg-white text-slate-800 overflow-hidden h-full"
-            style={{ fontFamily: "'Inter', sans-serif" }}
-          >
-            {/* Header */}
-            <div className="flex justify-between items-start mb-8">
-              <div className="flex flex-col gap-3">
-                {settings?.logoImage && (
-                  <img src={settings.logoImage} alt="Logo" className="max-h-20 max-w-[200px] w-auto h-auto object-contain object-left" />
-                )}
-                <div>
-                  <h1 className={`${settings?.logoImage ? 'text-xl' : 'text-2xl'} font-bold text-[#04325E] uppercase tracking-tight`}>{settings?.shopName || 'POS Suite 360'}</h1>
-                  {settings?.invoiceTitle && <p className="text-[#1A63A8] font-bold text-sm mt-1">{settings.invoiceTitle}</p>}
-                  <div className="mt-2 text-slate-800 text-xs leading-relaxed">
-                    {settings?.shopAddress && <p>{settings.shopAddress}</p>}
-                    <p className="font-bold text-slate-700">
-                      {[settings?.city, settings?.state, settings?.country].filter(Boolean).join(', ')}
-                    </p>
-                    {settings?.phone && <p>Tel: {settings.phone}</p>}
-                    {settings?.gstin && <p>GSTIN: {settings.gstin}</p>}
-                  </div>
-                </div>
-              </div>
-              <div className="text-right">
-                <h2 className="text-4xl font-black text-[#1A63A8] tracking-wider mb-2">ESTIMATION</h2>
-                <p className="font-bold text-slate-700 text-sm">Est No: #{watch('estimationNo')}</p>
-              </div>
-            </div>
-
-            {/* Info Cards */}
-            <div className="grid grid-cols-2 gap-4 mb-6">
-              <div className="bg-slate-50 border border-slate-100 rounded-lg p-4">
-                <h3 className="text-[11px] font-black text-slate-700 uppercase tracking-widest mb-3">Billed To / Customer Details</h3>
-                <p className="font-bold text-slate-800 text-sm mb-1">{selectedCustomer?.name !== 'Cash Customer' ? (selectedCustomer?.name || 'Counter Sale') : 'Counter Sale'}</p>
-                <div className="text-slate-800 text-xs space-y-1">
-                  {selectedCustomer?.name !== 'Cash Customer' && selectedCustomer?.address && <p>{selectedCustomer.address}</p>}
-                  {selectedCustomer?.name !== 'Cash Customer' && selectedCustomer?.state && <p>{selectedCustomer.state}</p>}
-                  {selectedCustomer?.name !== 'Cash Customer' && selectedCustomer?.phone && <p>Phone: {selectedCustomer.phone}</p>}
-                  {selectedCustomer?.gstNumber && <p>GSTIN: {selectedCustomer.gstNumber}</p>}
-                </div>
-              </div>
-              <div className="bg-slate-50 border border-slate-100 rounded-lg p-4">
-                <h3 className="text-[11px] font-black text-slate-700 uppercase tracking-widest mb-3">Estimation Details</h3>
-                <div className="grid grid-cols-[120px_1fr] gap-y-2 text-xs">
-                  <span className="font-bold text-slate-600">Date:</span>
-                  <span className="text-slate-800">{watch('date')}</span>
-                  <span className="font-bold text-slate-600">Payment Mode:</span>
-                  <span className="text-slate-800">{paymentModes.find((p: any) => p.id === Number(watch('paymentModeId')))?.name || 'Cash'}</span>
-                  {Number(selectedCustomer?.openingBalance) > 0 && (
-                    <>
-                      <span className="font-bold text-slate-600">Pending Amount:</span>
-                      <span className="text-slate-800">{settings?.currencySymbol || 'RM'} {Number(selectedCustomer?.openingBalance).toFixed(2)}</span>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Table */}
-            <div className="border border-slate-200 mb-6 flex-1 flex flex-col overflow-hidden">
-              <table className="w-full text-left">
-                <thead className="bg-[#2D6AA1] text-white text-[10px] uppercase tracking-wider">
-                  <tr>
-                    <th className="py-3 px-4 font-bold w-[5%]">#</th>
-                    <th className="py-3 px-4 font-bold w-[45%]">Item Description</th>
-                    <th className="py-3 px-4 font-bold w-[15%] text-center">Quantity</th>
-                    <th className="py-3 px-4 font-bold w-[15%] text-right whitespace-nowrap">Unit Rate ({settings?.currencySymbol || 'RM'})</th>
-                    <th className="py-3 px-4 font-bold w-[20%] text-right whitespace-nowrap">Amount ({settings?.currencySymbol || 'RM'})</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {watch('items').filter((i: any) => Number(i.productId) > 0).map((item: any, idx: number) => {
-                    const product = products.find((p: any) => p.id === Number(item.productId));
-                    const gstInfo = showEstimationGst ? getItemGstPreview(item) : null;
-                    const dispRate = gstInfo ? gstInfo.rateWithGst : Number(item.rate || 0);
-                    const dispAmt = gstInfo ? gstInfo.withGstTotal : Number(item.total || 0);
-                    return (
-                      <tr key={idx} className="bg-white">
-                        <td className="py-3 px-4 text-slate-500">{idx + 1}</td>
-                        <td className="py-3 px-4">
-                          <span className="font-bold text-slate-800">{product?.name || ''}</span>
-                          {product?.code && <span className="text-slate-500 ml-2">({product.code})</span>}
-                        </td>
-                        <td className="py-3 px-4 text-center text-slate-600 font-medium">
-                          {item.quantity} {item.unit || 'Nos'}
-                          {Number(item.freeQuantity) > 0 && (
-                            <span className="ml-1 text-emerald-700 font-bold">(+{Number(item.freeQuantity)} Free)</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-right text-slate-600">{dispRate.toFixed(2)}</td>
-                        <td className="py-3 px-4 text-right font-bold text-slate-800">{dispAmt.toFixed(2)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Footer Area */}
-            <div className="mt-auto grid grid-cols-[1fr_350px] gap-8">
-              <div className="flex flex-col gap-4 h-full">
-                <div className="bg-slate-50 border border-slate-100 rounded-lg p-4 flex-1 flex flex-col">
-                  <h3 className="text-[10px] font-bold text-[#1A63A8] uppercase tracking-widest mb-2">Terms & Conditions</h3>
-                  <div
-                    className="text-[11px] text-slate-600 prose prose-sm max-w-none html-content flex-1"
-                    dangerouslySetInnerHTML={{ __html: (settings?.estimationNotes !== undefined && settings?.estimationNotes !== null) ? settings.estimationNotes : '1. Goods once sold cannot be taken back or exchanged.<br/>2. Subject to Salem jurisdiction.' }}
-                  />
-                </div>
-
-                {(editId && editEstimationData ? editEstimationData.stockMaintained : settings?.estimationStockMaintain) && settings?.upiId && receiptGrandTotal > 0 && (
-                  <a
-                    href={`${window.location.origin}/?pa=${settings.upiId.trim()}&pn=${encodeURIComponent(settings?.shopName || 'Shop')}&tr=${encodeURIComponent(watch('estimationNo'))}&am=${receiptGrandTotal.toFixed(2)}&cu=INR`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="bg-slate-50 border border-slate-100 rounded-lg p-4 flex items-center gap-4 hover:bg-slate-100 transition-colors cursor-pointer"
-                    style={{ textDecoration: 'none' }}
-                  >
-                    <div className="bg-white p-1.5 rounded border border-slate-200 shadow-sm shrink-0">
-                      <QRCodeSVG
-                        value={`upi://pay?pa=${settings.upiId.trim()}&pn=${encodeURIComponent(settings?.shopName || 'Shop')}&tr=${encodeURIComponent(watch('estimationNo'))}&am=${receiptGrandTotal.toFixed(2)}&cu=INR`}
-                        size={64}
-                        level="M"
-                      />
-                    </div>
-                    <div className="flex flex-col">
-                      <h3 className="text-[11px] font-bold text-slate-800 uppercase tracking-widest mb-1">Scan or Click to Pay</h3>
-                      <p className="text-[10px] text-slate-600 font-medium">UPI ID: {settings.upiId}</p>
-                      <p className="text-[9px] text-slate-500 mt-1">Scan or tap to open UPI app</p>
-                    </div>
-                  </a>
-                )}
-              </div>
-
-              <div className="flex flex-col justify-end">
-                <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg pt-4 pb-2 flex flex-col mb-6">
-                  <div className="space-y-3 text-[13px] px-4 mb-4">
-                    <div className="flex justify-between text-[#334155]">
-                      <span>Subtotal:</span>
-                      <span className="font-semibold tracking-wide">{receiptSubtotal.toFixed(2)}</span>
-                    </div>
-
-                    {Number(watch('totalDiscount')) > 0 && (
-                      <div className="flex justify-between text-[#334155]">
-                        <span>Discount:</span>
-                        <span className="font-semibold tracking-wide">{Number(watch('totalDiscount') || 0).toFixed(2)}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="bg-[#F0F5FA] border-y-2 border-[#1A63A8] px-4 py-3 flex justify-between items-center text-[#04325E] mt-1 mb-1">
-                    <span className="font-bold text-[14px]">Total Due:</span>
-                    <span className="text-[15px] font-black tracking-tight">{settings?.currencySymbol || 'RM'} {receiptGrandTotal.toFixed(2)}</span>
-                  </div>
-                  <div className="text-right px-4 pb-2 text-[9px] text-[#1A63A8] font-bold uppercase tracking-wider">
-                    {numberToWords(receiptGrandTotal)} ONLY
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-8 text-center text-[11px] font-medium text-slate-600 border-t border-slate-200 pt-3">
-              <p>Thank you for partnering with {settings?.shopName || 'POS Suite 360'}! | Page 1 of 1</p>
-            </div>
-          </div>
-        )}
-      </div>
+      {showPrintModal && printData && (
+        <InvoicePrintModal
+          isOpen={showPrintModal}
+          sale={printData}
+          isEstimation={true}
+          autoPrint={true}
+          onClose={() => {
+            setShowPrintModal(false);
+            setPrintData(null);
+          }}
+        />
+      )}
 
       {/* Loss Warning Modal */}
       {showLossWarning && (
