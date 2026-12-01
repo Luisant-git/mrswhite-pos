@@ -112,6 +112,13 @@ export class EstimationsService {
         customer: true,
         paymentMode: true,
         user: { select: { id: true, name: true } },
+        items: {
+          include: {
+            product: {
+              select: { taxPercent: true },
+            },
+          },
+        },
       },
       orderBy: { date: 'desc' },
     });

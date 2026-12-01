@@ -55,7 +55,7 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
     : 0;
   const displayGrandTotal = est
     ? (isEstimationWithGst
-        ? Math.max(0, Number((displaySubtotal - Number(est.discount || 0)).toFixed(2)))
+        ? Math.max(0, Math.round(displaySubtotal - Number(est.discount || 0)))
         : Number(est.grandTotal || 0))
     : 0;
 

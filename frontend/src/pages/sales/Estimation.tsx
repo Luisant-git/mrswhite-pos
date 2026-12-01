@@ -317,7 +317,7 @@ const Estimation = () => {
     ? Number(((Number(watch('grossAmount') || 0)) + totalPreviewGst).toFixed(2))
     : Number(watch('grossAmount') || 0);
   const receiptGrandTotal = showEstimationGst
-    ? Math.max(0, Number(((Number(watch('netAmount') || 0)) + totalPreviewGst).toFixed(2)))
+    ? Math.max(0, Math.round(receiptSubtotal - (Number(watchTotalDiscount) || 0)))
     : Number(watch('netAmount') || 0);
 
   // Calculations
@@ -333,9 +333,11 @@ const Estimation = () => {
 
       let subtotal = (q * rate) - discAmt;
 
-      let itemTax = 0;
+      let itemTax = showEstimationGst && Number(item.productId) > 0
+        ? getItemGstPreview(item).gstAmt
+        : 0;
 
-      const total = subtotal + itemTax;
+      const total = subtotal;
 
       if (item.total !== total) {
         setValue(`items.${index}.total`, Number(total.toFixed(2)), { shouldValidate: false });
@@ -346,13 +348,16 @@ const Estimation = () => {
 
     const d = Number(watchTotalDiscount) || 0;
     const r = Number(watchRoundOff) || 0;
-    const netAmount = grossAmount + totalTax - d + r;
+    const rawNet = grossAmount + totalTax - d + r;
+    const netAmount = showEstimationGst
+      ? Math.max(0, Math.round(rawNet))
+      : Number(rawNet.toFixed(2));
 
     setValue('grossAmount', Number(grossAmount.toFixed(2)));
 
     setValue('netAmount', Number(netAmount.toFixed(2)));
 
-  }, [JSON.stringify(items), watchTotalDiscount, watchRoundOff, setValue, settings?.enableTax, products]);
+  }, [JSON.stringify(items), watchTotalDiscount, watchRoundOff, setValue, showEstimationGst, products]);
 
   // Product change handler
   const handleProductChange = async (index: number, productId: string) => {
@@ -1149,24 +1154,14 @@ const Estimation = () => {
                 </div>
 
                 {showEstimationGst && (
-                  <>
-                    <div className="w-full md:w-44 flex flex-col gap-1">
-                      <label className="text-[12px] font-extrabold text-amber-800 uppercase">Est. GST (Ref):</label>
-                      <input
-                        value={totalPreviewGst.toFixed(2)}
-                        readOnly
-                        className="w-full px-3 py-2 border-2 border-amber-300 bg-amber-50 rounded text-[18px] outline-none text-right font-bold text-amber-800"
-                      />
-                    </div>
-                    <div className="w-full md:w-48 flex flex-col gap-1">
-                      <label className="text-[12px] font-extrabold text-amber-900 uppercase">With GST (Ref):</label>
-                      <input
-                        value={(Number(watch('netAmount') || 0) + totalPreviewGst).toFixed(2)}
-                        readOnly
-                        className="w-full px-3 py-2 border-2 border-amber-400 bg-amber-100/70 rounded text-[18px] outline-none text-right font-black text-amber-900"
-                      />
-                    </div>
-                  </>
+                  <div className="w-full md:w-44 flex flex-col gap-1">
+                    <label className="text-[12px] font-extrabold text-amber-800 uppercase">Est. GST (Tax):</label>
+                    <input
+                      value={totalPreviewGst.toFixed(2)}
+                      readOnly
+                      className="w-full px-3 py-2 border-2 border-amber-300 bg-amber-50 rounded text-[18px] outline-none text-right font-bold text-amber-800"
+                    />
+                  </div>
                 )}
 
 
@@ -1560,16 +1555,10 @@ const Estimation = () => {
                     </div>
                   )}
                   {showEstimationGst && (
-                    <>
-                      <div className="flex justify-between text-xs text-amber-700 font-semibold">
-                        <span>Est. GST (Ref Only):</span>
-                        <span>+ {formatCurrency(totalPreviewGst)}</span>
-                      </div>
-                      <div className="flex justify-between text-xs text-amber-800 font-bold">
-                        <span>With GST Total (Ref):</span>
-                        <span>{formatCurrency(Number(watch('netAmount') || 0) + totalPreviewGst)}</span>
-                      </div>
-                    </>
+                    <div className="flex justify-between text-xs text-amber-700 font-semibold">
+                      <span>Est. GST (Tax):</span>
+                      <span>+ {formatCurrency(totalPreviewGst)}</span>
+                    </div>
                   )}
                   <div className="border-t border-slate-200 pt-2.5 flex justify-between items-center">
                     <span className="text-sm font-extrabold text-slate-800 uppercase tracking-wide">Net Amount:</span>

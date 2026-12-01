@@ -12,6 +12,7 @@ import ViewEstimationModal from '../sales/ViewEstimationModal';
 import PaginationControls from '../../components/PaginationControls';
 import SearchableSelect from '../../components/SearchableSelect';
 import TableLoader from '../../components/TableLoader';
+import { getEstimationDisplayTotal } from '../../utils/estimationTotal';
 
 const EstimationReport = () => {
   const navigate = useNavigate();
@@ -51,7 +52,7 @@ const EstimationReport = () => {
 
   // Fetch Report Data
   const { data: estimations = [], isLoading, refetch } = useQuery({
-    queryKey: ['estimationReport', fromDate, toDate, customerId, estimationNo],
+    queryKey: ['estimationReport', fromDate, toDate, customerId, estimationNo, settings?.estimationShowGst],
     queryFn: async () => {
       const { data } = await api.get(`/estimations`, {
         params: {
@@ -61,16 +62,19 @@ const EstimationReport = () => {
           estimationNo: estimationNo || undefined,
         }
       });
-      return data.map((e: any) => ({
-        id: e.id,
-        estimationNo: e.estimationNo,
-        date: e.date ? new Date(e.date).toISOString().split('T')[0] : '-',
-        customerName: e.customer?.name || 'Counter Sale',
-        status: e.status || 'PENDING',
-        netPayable: formatCurrency(e.grandTotal || 0),
-        rawTotalAmount: e.grandTotal || 0,
-        items: e.items || [],
-      }));
+      return data.map((e: any) => {
+        const displayTotal = getEstimationDisplayTotal(e, settings?.estimationShowGst);
+        return {
+          id: e.id,
+          estimationNo: e.estimationNo,
+          date: e.date ? new Date(e.date).toISOString().split('T')[0] : '-',
+          customerName: e.customer?.name || 'Counter Sale',
+          status: e.status || 'PENDING',
+          netPayable: formatCurrency(displayTotal),
+          rawTotalAmount: displayTotal,
+          items: e.items || [],
+        };
+      });
     },
   });
 

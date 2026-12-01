@@ -370,7 +370,7 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
   const roundOffVal = isEstimationWithGst ? 0 : rawRoundOffVal;
   const hasRoundOff = Math.abs(roundOffVal) >= 0.005;
   const grandTotal = isEstimationWithGst
-    ? Math.max(0, Number((subtotalVal - discountVal).toFixed(2)))
+    ? Math.max(0, Math.round(subtotalVal - discountVal))
     : rawGrandTotal;
 
   const cgstTotal = isIntraState ? totalTaxVal / 2 : 0;
