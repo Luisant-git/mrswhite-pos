@@ -302,10 +302,6 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
   const discountVal = Number(sale?.discount || 0);
   const totalTaxVal = Number(sale?.tax || 0);
   const freightVal = Number(sale?.freightCharges || 0);
-  const explicitRoundOff = sale?.roundOff !== undefined && sale?.roundOff !== null ? Number(sale.roundOff) : 0;
-  const rawRoundOffVal = Math.abs(explicitRoundOff) >= 0.005
-    ? explicitRoundOff
-    : Number((rawGrandTotal - (rawSubtotalVal - discountVal + totalTaxVal + freightVal)).toFixed(2));
 
   const showTaxColumns = !isEstimation && (Boolean(settings?.enableTax) || totalTaxVal > 0 || items.some((it: any) => Number(it.tax || 0) > 0 || Number(it.product?.taxPercent || 0) > 0));
   const isEstimationWithGst = isEstimation && Boolean(settings?.estimationShowGst);
@@ -367,8 +363,6 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
 
   const subtotalVal = isEstimationWithGst ? totalItemsLineAmount : rawSubtotalVal;
   const taxableTotalVal = Math.max(0, subtotalVal - discountVal);
-  const roundOffVal = isEstimationWithGst ? 0 : rawRoundOffVal;
-  const hasRoundOff = Math.abs(roundOffVal) >= 0.005;
   const grandTotal = isEstimationWithGst
     ? Math.max(0, Math.round(subtotalVal - discountVal))
     : rawGrandTotal;
@@ -584,11 +578,7 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
       if (freightVal > 0) {
         doc.text('Freight Charges (+):', totalsX, ty); doc.text(freightVal.toFixed(2), valX, ty, { align: 'right' }); ty += 5;
       }
-      if (hasRoundOff) {
-        doc.text('Round Off:', totalsX, ty);
-        doc.text(`${roundOffVal > 0 ? '+' : ''}${roundOffVal.toFixed(2)}`, valX, ty, { align: 'right' });
-        ty += 5;
-      }
+      /* Round Off hidden on invoice */
 
       // Total due highlight box
       doc.setFillColor('#F0F5FA'); doc.rect(totalsX - 3, ty - 3.5, W - margin - totalsX + 3, 9.5, 'F');
@@ -1356,12 +1346,7 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
                   <span className="font-semibold">{freightVal.toFixed(2)}</span>
                 </div>
               )}
-              {hasRoundOff && (
-                <div className="flex justify-between text-[#334155]">
-                  <span>Round Off:</span>
-                  <span className="font-semibold">{roundOffVal > 0 ? `+${roundOffVal.toFixed(2)}` : roundOffVal.toFixed(2)}</span>
-                </div>
-              )}
+              {/* Round Off hidden on invoice */}
             </div>
             <div className={`bg-[#F0F5FA] border-t-2 border-[#1A63A8] ${isA5 ? 'px-2 py-1 print:py-1' : 'px-3 py-2 sm:px-4 sm:py-2.5 print:px-3 print:py-1.5'} flex justify-between items-center text-[#04325E] rounded-b-md`}>
               <span className={`font-bold ${isA5 ? 'text-[10px] print:text-[9px]' : 'text-xs sm:text-[14px] print:text-[12px]'}`}>Total Due:</span>
