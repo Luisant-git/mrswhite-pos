@@ -8,50 +8,129 @@ import { assertEditableBySettings } from '../common/invoice-edit.util';
 export class EstimationsService {
   constructor(private prisma: PrismaService) {}
 
+  private async resolveCustomerId(tx: any, customerId?: number): Promise<number> {
+    const numId = Number(customerId) || 0;
+    if (numId > 0) {
+      const exists = await tx.customer.findUnique({ where: { id: numId }, select: { id: true } });
+      if (exists) return exists.id;
+    }
+    let cashCustomer = await tx.customer.findFirst({ where: { name: 'Cash Customer' } });
+    if (!cashCustomer) {
+      cashCustomer = await tx.customer.create({
+        data: { name: 'Cash Customer', phone: '0000000000' },
+      });
+    }
+    return cashCustomer.id;
+  }
+
+  private async resolveUserId(tx: any, userId?: number): Promise<number> {
+    const numId = Number(userId) || 0;
+    if (numId > 0) {
+      const exists = await tx.user.findUnique({ where: { id: numId }, select: { id: true } });
+      if (exists) return exists.id;
+    }
+    const firstUser = await tx.user.findFirst({ select: { id: true } });
+    if (!firstUser) {
+      throw new BadRequestException('No active user account found.');
+    }
+    return firstUser.id;
+  }
+
+  private async resolvePaymentModeId(tx: any, paymentModeId?: number): Promise<number> {
+    const numId = Number(paymentModeId) || 0;
+    if (numId > 0) {
+      const exists = await tx.paymentMode.findUnique({ where: { id: numId }, select: { id: true } });
+      if (exists) return exists.id;
+    }
+    const cashMode = await tx.paymentMode.findFirst({
+      where: { name: { equals: 'Cash', mode: 'insensitive' } },
+      select: { id: true },
+    });
+    if (cashMode) return cashMode.id;
+    const firstMode = await tx.paymentMode.findFirst({ select: { id: true } });
+    if (!firstMode) {
+      throw new BadRequestException('No payment mode configured.');
+    }
+    return firstMode.id;
+  }
+
+  private async resolveUniqueEstimationNo(tx: any, requestedNo?: string): Promise<string> {
+    const trimmed = (requestedNo || '').trim();
+    if (trimmed && trimmed !== 'Generating...') {
+      const existing = await tx.estimation.findUnique({
+        where: { estimationNo: trimmed },
+        select: { id: true },
+      });
+      if (!existing) return trimmed;
+    }
+
+    const prefix = 'EST-';
+    const allEsts = await tx.estimation.findMany({
+      where: { estimationNo: { startsWith: prefix } },
+      select: { estimationNo: true },
+    });
+
+    let maxNumber = 0;
+    for (const est of allEsts) {
+      const match = est.estimationNo.substring(prefix.length).match(/^(\d+)/);
+      if (match) {
+        const parsed = parseInt(match[1], 10);
+        if (!isNaN(parsed) && parsed > maxNumber) {
+          maxNumber = parsed;
+        }
+      }
+    }
+
+    let nextNumber = maxNumber + 1;
+    while (true) {
+      const candidate = `${prefix}${String(nextNumber).padStart(5, '0')}`;
+      const conflict = await tx.estimation.findUnique({
+        where: { estimationNo: candidate },
+        select: { id: true },
+      });
+      if (!conflict) return candidate;
+      nextNumber += 1;
+    }
+  }
+
   async create(createEstimationDto: CreateEstimationDto, userId: number) {
     return this.prisma.$transaction(async (tx) => {
-      // 0. Auto-generate estimation number
       const settings = await tx.settings.findUnique({ where: { id: 1 } });
-      const prefix = 'EST-';
-      
-      let finalEstimationNo = createEstimationDto.estimationNo;
-      if (!finalEstimationNo) {
-        const lastEstimation = await tx.estimation.findFirst({
-          orderBy: { estimationNo: 'desc' },
-          select: { estimationNo: true },
-        });
+      const finalEstimationNo = await this.resolveUniqueEstimationNo(tx, createEstimationDto.estimationNo);
+      const resolvedCustomerId = await this.resolveCustomerId(tx, createEstimationDto.customerId);
+      const actualUserId = await this.resolveUserId(tx, userId);
+      const resolvedPaymentModeId = await this.resolvePaymentModeId(tx, createEstimationDto.paymentModeId);
 
-        let nextNumber = 1;
-        if (lastEstimation && lastEstimation.estimationNo.startsWith(prefix)) {
-          const remainingStr = lastEstimation.estimationNo.substring(prefix.length);
-          const match = remainingStr.match(/^(\d+)/);
-          if (match && !isNaN(parseInt(match[1], 10))) {
-            nextNumber = parseInt(match[1], 10) + 1;
-          }
+      for (const item of createEstimationDto.items) {
+        const prod = await tx.product.findUnique({ where: { id: Number(item.productId) }, select: { id: true } });
+        if (!prod) {
+          throw new BadRequestException(`Product not found: ${item.productId}`);
         }
-        finalEstimationNo = `${prefix}${String(nextNumber).padStart(5, '0')}`;
       }
+
+      const parsedDate = createEstimationDto.date ? new Date(createEstimationDto.date) : new Date();
+      const validDate = isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
 
       // 1. Create Estimation and EstimationItems
       const estimation = await tx.estimation.create({
         data: {
           estimationNo: finalEstimationNo,
-          date: new Date(createEstimationDto.date),
-          customerId: createEstimationDto.customerId,
-          userId: userId,
-          paymentModeId: createEstimationDto.paymentModeId || 1,
-          subtotal: createEstimationDto.subtotal,
-          discount: createEstimationDto.discount || 0,
-          grandTotal: createEstimationDto.grandTotal,
+          date: validDate,
+          customerId: resolvedCustomerId,
+          userId: actualUserId,
+          paymentModeId: resolvedPaymentModeId,
+          subtotal: Number(createEstimationDto.subtotal) || 0,
+          discount: Number(createEstimationDto.discount) || 0,
+          grandTotal: Number(createEstimationDto.grandTotal) || 0,
           stockMaintained: settings?.estimationStockMaintain || false,
           items: {
             create: createEstimationDto.items.map((item) => ({
-              productId: item.productId,
-              quantity: item.quantity,
-              freeQuantity: item.freeQuantity || 0,
-              rate: item.rate,
-              discount: item.discount || 0,
-              amount: item.amount,
+              productId: Number(item.productId),
+              quantity: Number(item.quantity) || 0,
+              freeQuantity: Number(item.freeQuantity) || 0,
+              rate: Number(item.rate) || 0,
+              discount: Number(item.discount) || 0,
+              amount: Number(item.amount) || 0,
             })),
           },
         },
@@ -61,15 +140,11 @@ export class EstimationsService {
       // 2. Conditionally update stock if estimationStockMaintain is true
       if (settings?.estimationStockMaintain) {
         for (const item of createEstimationDto.items) {
-          const currentProduct = await tx.product.findUnique({ where: { id: item.productId } });
-          if (!currentProduct) {
-            throw new BadRequestException(`Product not found: ${item.productId}`);
-          }
-
+          const prodId = Number(item.productId);
           const totalDeducted = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
 
           const updatedProduct = await tx.product.update({
-            where: { id: item.productId },
+            where: { id: prodId },
             data: {
               currentStock: { decrement: totalDeducted },
             },
@@ -77,8 +152,8 @@ export class EstimationsService {
 
           await tx.stockTransaction.create({
             data: {
-              date: new Date(createEstimationDto.date),
-              productId: item.productId,
+              date: validDate,
+              productId: prodId,
               type: TransactionType.ESTIMATION,
               quantityIn: 0,
               quantityOut: totalDeducted,
@@ -125,21 +200,7 @@ export class EstimationsService {
   }
 
   async getNextEstimationNo() {
-    const prefix = 'EST-';
-    const lastEstimation = await this.prisma.estimation.findFirst({
-      orderBy: { estimationNo: 'desc' },
-      select: { estimationNo: true },
-    });
-
-    let nextNumber = 1;
-    if (lastEstimation && lastEstimation.estimationNo.startsWith(prefix)) {
-      const remainingStr = lastEstimation.estimationNo.substring(prefix.length);
-      const match = remainingStr.match(/^(\d+)/);
-      if (match && !isNaN(parseInt(match[1], 10))) {
-        nextNumber = parseInt(match[1], 10) + 1;
-      }
-    }
-    return `${prefix}${String(nextNumber).padStart(5, '0')}`;
+    return this.resolveUniqueEstimationNo(this.prisma);
   }
 
   findOne(id: number) {
@@ -230,26 +291,36 @@ export class EstimationsService {
         }
       }
 
+      const resolvedCustomerId = await this.resolveCustomerId(tx, updateEstimationDto.customerId);
+      const resolvedPaymentModeId = await this.resolvePaymentModeId(tx, updateEstimationDto.paymentModeId);
+
+      for (const item of updateEstimationDto.items) {
+        const prod = await tx.product.findUnique({ where: { id: Number(item.productId) }, select: { id: true } });
+        if (!prod) {
+          throw new BadRequestException(`Product not found: ${item.productId}`);
+        }
+      }
+
       await tx.estimationItem.deleteMany({ where: { estimationId: id } });
 
       const updated = await tx.estimation.update({
         where: { id },
         data: {
-          customerId: updateEstimationDto.customerId,
-          paymentModeId: updateEstimationDto.paymentModeId || 1,
+          customerId: resolvedCustomerId,
+          paymentModeId: resolvedPaymentModeId,
           date: new Date(updateEstimationDto.date),
-          subtotal: updateEstimationDto.subtotal,
-          discount: updateEstimationDto.discount || 0,
-          grandTotal: updateEstimationDto.grandTotal,
+          subtotal: Number(updateEstimationDto.subtotal) || 0,
+          discount: Number(updateEstimationDto.discount) || 0,
+          grandTotal: Number(updateEstimationDto.grandTotal) || 0,
           stockMaintained: settings?.estimationStockMaintain || false,
           items: {
             create: updateEstimationDto.items.map((item: any) => ({
-              productId: item.productId,
-              quantity: item.quantity,
-              freeQuantity: item.freeQuantity || 0,
-              rate: item.rate,
-              discount: item.discount || 0,
-              amount: item.amount,
+              productId: Number(item.productId),
+              quantity: Number(item.quantity) || 0,
+              freeQuantity: Number(item.freeQuantity) || 0,
+              rate: Number(item.rate) || 0,
+              discount: Number(item.discount) || 0,
+              amount: Number(item.amount) || 0,
             }))
           }
         },

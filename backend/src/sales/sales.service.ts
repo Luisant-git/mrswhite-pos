@@ -15,21 +15,26 @@ export class SalesService {
       // 0. Auto-generate the correct invoice number safely inside the transaction
       const settings = await tx.settings.findUnique({ where: { id: 1 } });
       const prefix = settings?.invoicePrefix || 'INV-';
-      
-      const lastSale = await tx.sale.findFirst({
-        orderBy: { invoiceNo: 'desc' },
+
+      const salesWithPrefix = await tx.sale.findMany({
+        where: { invoiceNo: { startsWith: prefix } },
         select: { invoiceNo: true },
       });
 
-      let nextNumber = 1;
-      if (lastSale && lastSale.invoiceNo.startsWith(prefix)) {
-        const remainingStr = lastSale.invoiceNo.substring(prefix.length);
-        const match = remainingStr.match(/^(\d+)/);
-        if (match && !isNaN(parseInt(match[1], 10))) {
-          nextNumber = parseInt(match[1], 10) + 1;
+      let maxNumber = 0;
+      for (const s of salesWithPrefix) {
+        const match = s.invoiceNo.substring(prefix.length).match(/^(\d+)/);
+        if (match) {
+          const num = parseInt(match[1], 10);
+          if (!isNaN(num) && num > maxNumber) maxNumber = num;
         }
       }
-      const finalInvoiceNo = `${prefix}${String(nextNumber).padStart(5, '0')}`;
+      let nextNumber = maxNumber + 1;
+      let finalInvoiceNo = `${prefix}${String(nextNumber).padStart(5, '0')}`;
+      while (await tx.sale.findUnique({ where: { invoiceNo: finalInvoiceNo }, select: { id: true } })) {
+        nextNumber += 1;
+        finalInvoiceNo = `${prefix}${String(nextNumber).padStart(5, '0')}`;
+      }
 
       // 1. Resolve customerId — if 0 (cash sale), use/create a "Cash Customer"
       let resolvedCustomerId = createSaleDto.customerId;
@@ -43,20 +48,37 @@ export class SalesService {
         resolvedCustomerId = cashCustomer.id;
       }
 
-      let actualUserId = userId;
-      if (actualUserId < 1) {
-        const firstUser = await tx.user.findFirst();
-        actualUserId = firstUser ? firstUser.id : 1;
+      let actualUserId = Number(userId) || 0;
+      const existingUser = actualUserId > 0
+        ? await tx.user.findUnique({ where: { id: actualUserId }, select: { id: true } })
+        : null;
+      if (!existingUser) {
+        const firstUser = await tx.user.findFirst({ select: { id: true } });
+        if (!firstUser) throw new BadRequestException('No active user account found.');
+        actualUserId = firstUser.id;
       }
+
+      let resolvedPaymentModeId = Number(createSaleDto.paymentModeId) || 0;
+      const existingPaymentMode = resolvedPaymentModeId > 0
+        ? await tx.paymentMode.findUnique({ where: { id: resolvedPaymentModeId }, select: { id: true } })
+        : null;
+      if (!existingPaymentMode) {
+        const fallbackMode = await tx.paymentMode.findFirst({ select: { id: true } });
+        if (!fallbackMode) throw new BadRequestException('No payment mode configured.');
+        resolvedPaymentModeId = fallbackMode.id;
+      }
+
+      const parsedDate = createSaleDto.date ? new Date(createSaleDto.date) : new Date();
+      const validDate = isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
 
       // 2. Create Sale and SaleItems
       const sale = await tx.sale.create({
         data: {
           invoiceNo: finalInvoiceNo,
-          date: new Date(createSaleDto.date),
+          date: validDate,
           customerId: resolvedCustomerId,
           userId: actualUserId,
-          paymentModeId: createSaleDto.paymentModeId,
+          paymentModeId: resolvedPaymentModeId,
           subtotal: createSaleDto.subtotal,
           tax: createSaleDto.tax || 0,
           discount: createSaleDto.discount || 0,
@@ -110,7 +132,7 @@ export class SalesService {
         // Add ledger entry
         await tx.stockTransaction.create({
           data: {
-            date: new Date(createSaleDto.date),
+            date: validDate,
             productId: item.productId,
             type: TransactionType.SALE,
             quantityIn: 0,

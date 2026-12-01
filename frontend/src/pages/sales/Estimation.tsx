@@ -437,19 +437,20 @@ const Estimation = () => {
     }
 
     const payload = {
-      ...data,
-      customerId: Number(data.customerId),
-      paymentModeId: Number(data.paymentModeId),
-      subtotal: Number(data.grossAmount),
-      discount: Number(data.totalDiscount),
-      grandTotal: Number(data.netAmount),
+      estimationNo: data.estimationNo && data.estimationNo !== 'Generating...' ? data.estimationNo : undefined,
+      date: data.date,
+      customerId: Number(data.customerId) || 0,
+      paymentModeId: Number(data.paymentModeId) || 0,
+      subtotal: Number(data.grossAmount) || 0,
+      discount: Number(data.totalDiscount) || 0,
+      grandTotal: Number(data.netAmount) || 0,
       items: validItems.map((item: any) => ({
         productId: Number(item.productId),
         quantity: Number(item.quantity),
         freeQuantity: Number(item.freeQuantity || 0),
         rate: Number(item.rate),
         discount: Number(item.discAmt || 0),
-        amount: Number(item.total),
+        amount: Number(item.total) || 0,
       }))
     };
 
@@ -2151,15 +2152,17 @@ const Estimation = () => {
             <div className="px-6 pb-6 flex flex-col sm:flex-row gap-3">
               <button
                 type="button"
+                disabled={createMutation.isPending}
                 onClick={() => handleConfirmSave(false)}
-                className="flex-1 bg-white border-2 border-[#E2E8F0] hover:border-[#94A3B8] hover:bg-[#F8FAFC] text-[#334155] py-2.5 rounded-lg font-bold text-[14px] transition-all flex items-center justify-center gap-2"
+                className="flex-1 bg-white border-2 border-[#E2E8F0] hover:border-[#94A3B8] hover:bg-[#F8FAFC] disabled:opacity-50 text-[#334155] py-2.5 rounded-lg font-bold text-[14px] transition-all flex items-center justify-center gap-2"
               >
                 <Save size={16} /> Save Only
               </button>
               <button
                 type="button"
+                disabled={createMutation.isPending}
                 onClick={() => handleConfirmSave(true)}
-                className="flex-1 bg-gradient-to-r from-[#10B981] to-[#059669] hover:from-[#059669] hover:to-[#047857] text-white py-2.5 rounded-lg font-bold text-[14px] transition-all shadow-md flex items-center justify-center gap-2"
+                className="flex-1 bg-gradient-to-r from-[#10B981] to-[#059669] hover:from-[#059669] hover:to-[#047857] disabled:opacity-50 text-white py-2.5 rounded-lg font-bold text-[14px] transition-all shadow-md flex items-center justify-center gap-2"
               >
                 <Printer size={16} /> Save & Print
               </button>
