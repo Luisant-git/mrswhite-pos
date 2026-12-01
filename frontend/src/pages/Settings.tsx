@@ -501,9 +501,9 @@ const Settings = () => {
                   <p className="text-xs text-gray-500 italic ml-6 -mt-3">If enabled, creating an estimation will dynamically deduct from product inventory exactly like a regular sale.</p>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input type="checkbox" {...registerStore('estimationShowGst')} className="w-4 h-4 rounded border-gray-300 text-amber-600 focus:ring-amber-500" />
-                    <span className="text-[13px] font-bold text-[#334155]">Show GST Calculation in Estimation Entry Table</span>
+                    <span className="text-[13px] font-bold text-[#334155]">Show Rate With GST in Estimation (Form & Bill)</span>
                   </label>
-                  <p className="text-xs text-gray-500 italic ml-6 -mt-3">If enabled, Estimation entry shows GST % and With-GST total inside the form table for reference only. Saved and printed Estimation bills remain without GST.</p>
+                  <p className="text-xs text-gray-500 italic ml-6 -mt-3">If enabled, Estimation entry shows GST % & With-GST columns, and Estimation Bill/Invoice prints Rate & Amount inclusive of GST (without separate GST columns).</p>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input type="checkbox"
                       checked={!!watchStore('enableInvoiceEdit')}

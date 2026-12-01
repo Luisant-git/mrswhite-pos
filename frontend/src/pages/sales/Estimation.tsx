@@ -289,10 +289,23 @@ const Estimation = () => {
   const getItemGstPreview = (item: any) => {
     const product = products.find((p: any) => p.id === Number(item?.productId));
     const gstPercent = Number(product?.taxPercent) || 0;
-    const rowSubtotal = Math.max(0, (Number(item?.quantity) || 0) * (Number(item?.rate) || 0) - (Number(item?.discAmt) || 0));
-    const gstAmt = Number(((rowSubtotal * gstPercent) / 100).toFixed(2));
-    const withGstTotal = Number((rowSubtotal + gstAmt).toFixed(2));
-    return { gstPercent, gstAmt, withGstTotal };
+    const qty = Number(item?.quantity) || 0;
+    const rate = Number(item?.rate) || 0;
+    const discAmt = Number(item?.discAmt) || 0;
+    const rowSubtotal = Math.max(0, (qty * rate) - discAmt);
+    let rateWithGst: number;
+    let withGstTotal: number;
+    if (discAmt === 0) {
+      rateWithGst = Number((rate * (1 + gstPercent / 100)).toFixed(2));
+      withGstTotal = Number((qty * rateWithGst).toFixed(2));
+    } else {
+      withGstTotal = Number((rowSubtotal * (1 + gstPercent / 100)).toFixed(2));
+      rateWithGst = qty > 0
+        ? Number((withGstTotal / qty).toFixed(2))
+        : Number((rate * (1 + gstPercent / 100)).toFixed(2));
+    }
+    const gstAmt = Number((withGstTotal - rowSubtotal).toFixed(2));
+    return { gstPercent, gstAmt, rateWithGst, withGstTotal };
   };
 
   const totalPreviewGst = showEstimationGst
@@ -300,6 +313,12 @@ const Estimation = () => {
         Number(item?.productId) > 0 ? sum + getItemGstPreview(item).gstAmt : sum
       ), 0).toFixed(2))
     : 0;
+  const receiptSubtotal = showEstimationGst
+    ? Number(((Number(watch('grossAmount') || 0)) + totalPreviewGst).toFixed(2))
+    : Number(watch('grossAmount') || 0);
+  const receiptGrandTotal = showEstimationGst
+    ? Math.max(0, Number(((Number(watch('netAmount') || 0)) + totalPreviewGst).toFixed(2)))
+    : Number(watch('netAmount') || 0);
 
   // Calculations
   useEffect(() => {
@@ -1888,6 +1907,9 @@ const Estimation = () => {
               <tbody>
                 {watch('items').filter((i: any) => Number(i.productId) > 0).map((item: any, idx: number) => {
                   const product = products.find((p: any) => p.id === Number(item.productId));
+                  const gstInfo = showEstimationGst ? getItemGstPreview(item) : null;
+                  const dispRate = gstInfo ? gstInfo.rateWithGst : Number(item.rate || 0);
+                  const dispAmt = gstInfo ? gstInfo.withGstTotal : Number(item.total || 0);
                   return (
                     <tr key={idx}>
                       <td className="py-0.5 pr-1">{product?.name || ''}</td>
@@ -1895,21 +1917,21 @@ const Estimation = () => {
                         {item.quantity}
                         {Number(item.freeQuantity) > 0 && <span className="font-bold"> +{Number(item.freeQuantity)}F</span>}
                       </td>
-                      <td className="text-right py-0.5">{Number(item.rate || 0).toFixed(2)}</td>
-                      <td className="text-right py-0.5">{Number(item.total || 0).toFixed(2)}</td>
+                      <td className="text-right py-0.5">{dispRate.toFixed(2)}</td>
+                      <td className="text-right py-0.5">{dispAmt.toFixed(2)}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
             <div className="border-t border-dashed border-black my-1" />
-            <div className="text-[10px] flex justify-between"><span>Subtotal:</span><span>{Number(watch('grossAmount') || 0).toFixed(2)}</span></div>
+            <div className="text-[10px] flex justify-between"><span>Subtotal:</span><span>{receiptSubtotal.toFixed(2)}</span></div>
             {Number(watch('totalDiscount')) > 0 && (
               <div className="text-[10px] flex justify-between"><span>Discount:</span><span>-{Number(watch('totalDiscount') || 0).toFixed(2)}</span></div>
             )}
             <div className="border-t border-black my-1" />
-            <div className="text-[12px] font-bold flex justify-between"><span>TOTAL:</span><span>{settings?.currencySymbol || 'RM'} {Number(watch('netAmount') || 0).toFixed(2)}</span></div>
-            <div className="text-[9px] text-center mt-1">{numberToWords(watch('netAmount'))} ONLY</div>
+            <div className="text-[12px] font-bold flex justify-between"><span>TOTAL:</span><span>{settings?.currencySymbol || 'RM'} {receiptGrandTotal.toFixed(2)}</span></div>
+            <div className="text-[9px] text-center mt-1">{numberToWords(receiptGrandTotal)} ONLY</div>
             <div className="border-t border-dashed border-black my-1" />
             {settings?.estimationNotes && (
               <div className="text-[9px] mt-1" dangerouslySetInnerHTML={{ __html: settings.estimationNotes }} />
@@ -1990,6 +2012,9 @@ const Estimation = () => {
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {watch('items').filter((i: any) => Number(i.productId) > 0).map((item: any, idx: number) => {
                     const product = products.find((p: any) => p.id === Number(item.productId));
+                    const gstInfo = showEstimationGst ? getItemGstPreview(item) : null;
+                    const dispRate = gstInfo ? gstInfo.rateWithGst : Number(item.rate || 0);
+                    const dispAmt = gstInfo ? gstInfo.withGstTotal : Number(item.total || 0);
                     return (
                       <tr key={idx} className="bg-white">
                         <td className="py-3 px-4 text-slate-500">{idx + 1}</td>
@@ -2003,8 +2028,8 @@ const Estimation = () => {
                             <span className="ml-1 text-emerald-700 font-bold">(+{Number(item.freeQuantity)} Free)</span>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-right text-slate-600">{Number(item.rate || 0).toFixed(2)}</td>
-                        <td className="py-3 px-4 text-right font-bold text-slate-800">{Number(item.total || 0).toFixed(2)}</td>
+                        <td className="py-3 px-4 text-right text-slate-600">{dispRate.toFixed(2)}</td>
+                        <td className="py-3 px-4 text-right font-bold text-slate-800">{dispAmt.toFixed(2)}</td>
                       </tr>
                     );
                   })}
@@ -2023,9 +2048,9 @@ const Estimation = () => {
                   />
                 </div>
 
-                {(editId && editEstimationData ? editEstimationData.stockMaintained : settings?.estimationStockMaintain) && settings?.upiId && Number(watch('netAmount')) > 0 && (
+                {(editId && editEstimationData ? editEstimationData.stockMaintained : settings?.estimationStockMaintain) && settings?.upiId && receiptGrandTotal > 0 && (
                   <a
-                    href={`${window.location.origin}/?pa=${settings.upiId.trim()}&pn=${encodeURIComponent(settings?.shopName || 'Shop')}&tr=${encodeURIComponent(watch('estimationNo'))}&am=${Number(watch('netAmount')).toFixed(2)}&cu=INR`}
+                    href={`${window.location.origin}/?pa=${settings.upiId.trim()}&pn=${encodeURIComponent(settings?.shopName || 'Shop')}&tr=${encodeURIComponent(watch('estimationNo'))}&am=${receiptGrandTotal.toFixed(2)}&cu=INR`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="bg-slate-50 border border-slate-100 rounded-lg p-4 flex items-center gap-4 hover:bg-slate-100 transition-colors cursor-pointer"
@@ -2033,7 +2058,7 @@ const Estimation = () => {
                   >
                     <div className="bg-white p-1.5 rounded border border-slate-200 shadow-sm shrink-0">
                       <QRCodeSVG
-                        value={`upi://pay?pa=${settings.upiId.trim()}&pn=${encodeURIComponent(settings?.shopName || 'Shop')}&tr=${encodeURIComponent(watch('estimationNo'))}&am=${Number(watch('netAmount')).toFixed(2)}&cu=INR`}
+                        value={`upi://pay?pa=${settings.upiId.trim()}&pn=${encodeURIComponent(settings?.shopName || 'Shop')}&tr=${encodeURIComponent(watch('estimationNo'))}&am=${receiptGrandTotal.toFixed(2)}&cu=INR`}
                         size={64}
                         level="M"
                       />
@@ -2052,7 +2077,7 @@ const Estimation = () => {
                   <div className="space-y-3 text-[13px] px-4 mb-4">
                     <div className="flex justify-between text-[#334155]">
                       <span>Subtotal:</span>
-                      <span className="font-semibold tracking-wide">{Number(watch('grossAmount') || 0).toFixed(2)}</span>
+                      <span className="font-semibold tracking-wide">{receiptSubtotal.toFixed(2)}</span>
                     </div>
 
                     {Number(watch('totalDiscount')) > 0 && (
@@ -2065,10 +2090,10 @@ const Estimation = () => {
 
                   <div className="bg-[#F0F5FA] border-y-2 border-[#1A63A8] px-4 py-3 flex justify-between items-center text-[#04325E] mt-1 mb-1">
                     <span className="font-bold text-[14px]">Total Due:</span>
-                    <span className="text-[15px] font-black tracking-tight">{settings?.currencySymbol || 'RM'} {Number(watch('netAmount') || 0).toFixed(2)}</span>
+                    <span className="text-[15px] font-black tracking-tight">{settings?.currencySymbol || 'RM'} {receiptGrandTotal.toFixed(2)}</span>
                   </div>
                   <div className="text-right px-4 pb-2 text-[9px] text-[#1A63A8] font-bold uppercase tracking-wider">
-                    {numberToWords(watch('netAmount'))} ONLY
+                    {numberToWords(receiptGrandTotal)} ONLY
                   </div>
                 </div>
               </div>

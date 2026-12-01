@@ -25,6 +25,40 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
     enabled: !!estimationId,
   });
 
+  const isEstimationWithGst = Boolean(settings?.estimationShowGst);
+
+  const getEstItemDisplay = (item: any) => {
+    const qty = Number(item?.quantity) || 0;
+    const rawRate = Number(item?.rate) || 0;
+    const itemAmt = Number(item?.amount || 0);
+    const itemDisc = Number(item?.discount || 0);
+    const gstRate = Number(item?.product?.taxPercent) || 0;
+    if (!isEstimationWithGst) {
+      return { rate: rawRate, amount: itemAmt };
+    }
+    if (itemDisc === 0) {
+      const rateWithGst = Number((rawRate * (1 + gstRate / 100)).toFixed(2));
+      const amountWithGst = Number((qty * rateWithGst).toFixed(2));
+      return { rate: rateWithGst, amount: amountWithGst };
+    }
+    const amountWithGst = Number((itemAmt * (1 + gstRate / 100)).toFixed(2));
+    const rateWithGst = qty > 0
+      ? Number((amountWithGst / qty).toFixed(2))
+      : Number((rawRate * (1 + gstRate / 100)).toFixed(2));
+    return { rate: rateWithGst, amount: amountWithGst };
+  };
+
+  const displaySubtotal = est
+    ? (isEstimationWithGst
+        ? (est.items || []).reduce((sum: number, item: any) => sum + getEstItemDisplay(item).amount, 0)
+        : Number(est.subtotal || 0))
+    : 0;
+  const displayGrandTotal = est
+    ? (isEstimationWithGst
+        ? Math.max(0, Number((displaySubtotal - Number(est.discount || 0)).toFixed(2)))
+        : Number(est.grandTotal || 0))
+    : 0;
+
   const handleShare = async () => {
     if (!est) return;
     setIsSharing(true);
@@ -32,7 +66,7 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
     const date = est.date ? new Date(est.date).toISOString().split('T')[0] : '';
     const customerName = est.customer?.name || 'CASH A/C';
     const items = est.items || [];
-    const grandTotal = est.grandTotal || 0;
+    const grandTotal = displayGrandTotal;
     const currency = settings?.currencySymbol || 'RM';
 
     const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
@@ -76,15 +110,16 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
       doc.setFont('helvetica', 'bold'); doc.text(item.product?.name || '', col + 10, y, { maxWidth: 80 });
       doc.setFont('helvetica', 'normal');
       const freeQty = Number(item.freeQuantity) || 0;
+      const disp = getEstItemDisplay(item);
       doc.text(`${item.quantity}${freeQty > 0 ? ` +${freeQty}F` : ''} ${item.product?.unit?.shortCode || 'Nos'}`, col + 100, y, { align: 'center' });
-      doc.text(Number(item.rate || 0).toFixed(2), col + 130, y, { align: 'right' });
-      doc.setFont('helvetica', 'bold'); doc.text(Number(item.amount || 0).toFixed(2), W - margin, y, { align: 'right' });
+      doc.text(Number(disp.rate || 0).toFixed(2), col + 130, y, { align: 'right' });
+      doc.setFont('helvetica', 'bold'); doc.text(Number(disp.amount || 0).toFixed(2), W - margin, y, { align: 'right' });
       y += lineH + 2;
     });
     doc.setDrawColor('#e2e8f0'); doc.line(col, y, W - margin, y); y += 6;
     const tx = W - margin - 60;
     doc.setFontSize(10); doc.setFont('helvetica', 'normal'); doc.setTextColor('#334155');
-    doc.text('Subtotal:', tx, y); doc.text(Number(est.subtotal || 0).toFixed(2), W - margin, y, { align: 'right' }); y += lineH;
+    doc.text('Subtotal:', tx, y); doc.text(Number(displaySubtotal || 0).toFixed(2), W - margin, y, { align: 'right' }); y += lineH;
     if (Number(est.discount) > 0) { doc.text('Discount:', tx, y); doc.text(Number(est.discount).toFixed(2), W - margin, y, { align: 'right' }); y += lineH; }
     if (Number(est.tax) > 0) { doc.text('Tax:', tx, y); doc.text(Number(est.tax).toFixed(2), W - margin, y, { align: 'right' }); y += lineH; }
     doc.setFillColor('#F0F5FA'); doc.rect(tx - 4, y - 4, W - margin - tx + 4 + margin, 10, 'F');
@@ -203,14 +238,16 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
 
                 {/* Mobile Item Cards */}
                 <div className="p-3 space-y-2.5 sm:hidden divide-y divide-gray-100">
-                  {est.items?.map((item: any, idx: number) => (
+                  {est.items?.map((item: any, idx: number) => {
+                    const disp = getEstItemDisplay(item);
+                    return (
                     <div key={idx} className="pt-2.5 first:pt-0">
                       <div className="flex justify-between items-start gap-2">
                         <div>
                           <p className="font-bold text-[13px] text-gray-800">{item.product?.name}</p>
                           <p className="text-[11px] text-gray-500">{item.product?.code || '-'}</p>
                         </div>
-                        <span className="font-bold text-[13px] text-gray-900 shrink-0">{formatCurrency(item.amount)}</span>
+                        <span className="font-bold text-[13px] text-gray-900 shrink-0">{formatCurrency(disp.amount)}</span>
                       </div>
                       <div className="flex items-center justify-between text-[11px] text-gray-600 mt-1">
                         <span>
@@ -220,12 +257,13 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
                               +{Number(item.freeQuantity)} Free
                             </span>
                           )}
-                          {' '}× {formatCurrency(item.rate)}
+                          {' '}× {formatCurrency(disp.rate)}
                         </span>
                         {item.discount > 0 && <span className="text-red-500 font-medium">Disc: -{formatCurrency(item.discount)}</span>}
                       </div>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
 
                 {/* Desktop Table View */}
@@ -243,7 +281,9 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
                       </tr>
                     </thead>
                     <tbody>
-                      {est.items?.map((item: any, idx: number) => (
+                      {est.items?.map((item: any, idx: number) => {
+                        const disp = getEstItemDisplay(item);
+                        return (
                         <tr key={idx} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
                           <td className="py-3 px-2 font-medium text-gray-600">{item.product?.code || '-'}</td>
                           <td className="py-3 px-2 font-bold text-gray-800">{item.product?.name}</td>
@@ -256,11 +296,12 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
                             )}
                           </td>
                           <td className="py-3 px-2 text-center text-gray-500">{item.product?.unit?.name || 'Nos'}</td>
-                          <td className="py-3 px-2 text-right font-medium">{formatCurrency(item.rate)}</td>
+                          <td className="py-3 px-2 text-right font-medium">{formatCurrency(disp.rate)}</td>
                           <td className="py-3 px-2 text-right text-red-500">{item.discount > 0 ? formatCurrency(item.discount) : '-'}</td>
-                          <td className="py-3 px-2 text-right font-bold text-gray-900">{formatCurrency(item.amount)}</td>
+                          <td className="py-3 px-2 text-right font-bold text-gray-900">{formatCurrency(disp.amount)}</td>
                         </tr>
-                      ))}
+                      );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -276,7 +317,7 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
                 <div className="p-3.5 sm:p-4 space-y-2.5 sm:space-y-3 text-[13px] sm:text-[14px]">
                   <div className="flex justify-between items-center text-gray-600">
                     <span>Subtotal</span>
-                    <span className="font-bold">{formatCurrency(est.subtotal)}</span>
+                    <span className="font-bold">{formatCurrency(displaySubtotal)}</span>
                   </div>
                   {Number(est.discount) > 0 && (
                     <div className="flex justify-between items-center text-red-500 border-b border-gray-100 pb-2">
@@ -315,7 +356,7 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
                   )}
                   <div className="flex justify-between items-center pt-2 border-t border-gray-100">
                     <span className="text-[14px] sm:text-[16px] font-black text-gray-900">GRAND TOTAL</span>
-                    <span className="text-[18px] sm:text-[20px] font-black text-[#2563EB]">{formatCurrency(est.grandTotal)}</span>
+                    <span className="text-[18px] sm:text-[20px] font-black text-[#2563EB]">{formatCurrency(displayGrandTotal)}</span>
                   </div>
                 </div>
               </div>

@@ -279,7 +279,7 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
   const date = formatDisplayDate(sale?.date);
   const customerName = sale?.customer?.name || 'CASH A/C';
   const items = sale?.items || [];
-  const grandTotal = Number(sale?.grandTotal || 0);
+  const rawGrandTotal = Number(sale?.grandTotal || 0);
   const currency = settings?.currencySymbol || 'RM';
   const isIndianCurrency =
     currency.includes('₹') ||
@@ -298,31 +298,52 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
     (settings?.panNo || '').trim().toUpperCase() ||
     (settings?.gstin && settings.gstin.trim().length >= 12 ? settings.gstin.trim().slice(2, 12).toUpperCase() : '');
 
-  const subtotalVal = Number(sale?.subtotal || 0);
+  const rawSubtotalVal = Number(sale?.subtotal || 0);
   const discountVal = Number(sale?.discount || 0);
-  const taxableTotalVal = Math.max(0, subtotalVal - discountVal);
   const totalTaxVal = Number(sale?.tax || 0);
   const freightVal = Number(sale?.freightCharges || 0);
   const explicitRoundOff = sale?.roundOff !== undefined && sale?.roundOff !== null ? Number(sale.roundOff) : 0;
-  const roundOffVal = Math.abs(explicitRoundOff) >= 0.005
+  const rawRoundOffVal = Math.abs(explicitRoundOff) >= 0.005
     ? explicitRoundOff
-    : Number((grandTotal - (subtotalVal - discountVal + totalTaxVal + freightVal)).toFixed(2));
-  const hasRoundOff = Math.abs(roundOffVal) >= 0.005;
+    : Number((rawGrandTotal - (rawSubtotalVal - discountVal + totalTaxVal + freightVal)).toFixed(2));
 
   const showTaxColumns = !isEstimation && (Boolean(settings?.enableTax) || totalTaxVal > 0 || items.some((it: any) => Number(it.tax || 0) > 0 || Number(it.product?.taxPercent || 0) > 0));
+  const isEstimationWithGst = isEstimation && Boolean(settings?.estimationShowGst);
   const showMrpColumn = !isEstimation && items.some((it: any) => !it.isService);
 
   const totalQty = items.reduce((sum: number, it: any) => sum + (Number(it.quantity) || 0), 0);
   const totalFreeQty = items.reduce((sum: number, it: any) => sum + (Number(it.freeQuantity) || 0), 0);
   const itemsAmountSum = items.reduce((sum: number, it: any) => sum + Number(it.amount || it.total || 0), 0);
-  const amountIsPreTax = Math.abs(subtotalVal - itemsAmountSum) < 0.05 && totalTaxVal > 0;
+  const amountIsPreTax = Math.abs(rawSubtotalVal - itemsAmountSum) < 0.05 && totalTaxVal > 0;
 
   const getItemTaxDetails = (it: any) => {
     const qty = Number(it.quantity) || 0;
     const rawRate = Number(it.rate) || 0;
     const itemAmt = Number(it.amount || it.total || 0);
+    const itemDisc = Number(it.discount || 0);
     const rawTax = Number(it.tax || 0);
     let gstRate = Number(!it.isService ? it.product?.taxPercent : it.serviceItem?.taxPercent) || 0;
+    if (isEstimationWithGst) {
+      let lineTotalWithGst: number;
+      let rateWithGst: number;
+      if (itemDisc === 0) {
+        rateWithGst = Number((rawRate * (1 + gstRate / 100)).toFixed(2));
+        lineTotalWithGst = Number((qty * rateWithGst).toFixed(2));
+      } else {
+        lineTotalWithGst = Number((itemAmt * (1 + gstRate / 100)).toFixed(2));
+        rateWithGst = qty > 0
+          ? Number((lineTotalWithGst / qty).toFixed(2))
+          : Number((rawRate * (1 + gstRate / 100)).toFixed(2));
+      }
+      return {
+        itemAmt,
+        itemTax: 0,
+        itemTaxable: lineTotalWithGst,
+        gstRate,
+        exclRate: rateWithGst,
+        lineTotal: lineTotalWithGst,
+      };
+    }
     const preInferredTaxable = amountIsPreTax ? itemAmt : Math.max(0, itemAmt - rawTax);
     if (gstRate === 0 && rawTax > 0 && preInferredTaxable > 0) {
       gstRate = Math.round((rawTax / preInferredTaxable) * 10000) / 100;
@@ -343,6 +364,14 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
   };
   const totalItemsTax = items.reduce((sum: number, it: any) => sum + getItemTaxDetails(it).itemTax, 0);
   const totalItemsLineAmount = items.reduce((sum: number, it: any) => sum + getItemTaxDetails(it).lineTotal, 0);
+
+  const subtotalVal = isEstimationWithGst ? totalItemsLineAmount : rawSubtotalVal;
+  const taxableTotalVal = Math.max(0, subtotalVal - discountVal);
+  const roundOffVal = isEstimationWithGst ? 0 : rawRoundOffVal;
+  const hasRoundOff = Math.abs(roundOffVal) >= 0.005;
+  const grandTotal = isEstimationWithGst
+    ? Math.max(0, Number((subtotalVal - discountVal).toFixed(2)))
+    : rawGrandTotal;
 
   const cgstTotal = isIntraState ? totalTaxVal / 2 : 0;
   const sgstTotal = isIntraState ? totalTaxVal / 2 : 0;
@@ -544,7 +573,7 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
       if (discountVal > 0) {
         doc.text('Discount:', totalsX, ty); doc.text(`-${discountVal.toFixed(2)}`, valX, ty, { align: 'right' }); ty += 5;
         doc.setFont('helvetica', 'bold');
-        doc.text('Taxable Total:', totalsX, ty); doc.text(taxableTotalVal.toFixed(2), valX, ty, { align: 'right' }); ty += 5;
+        doc.text(showTaxColumns ? 'Taxable Total:' : 'Total:', totalsX, ty); doc.text(taxableTotalVal.toFixed(2), valX, ty, { align: 'right' }); ty += 5;
         doc.setFont('helvetica', 'normal');
       }
       if (showTaxColumns && totalTaxVal > 0) {
@@ -1059,7 +1088,7 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
       </table>
       <div className="border-t border-dashed border-black my-1" />
       <div className="text-[10px] space-y-0.5">
-        <div className="flex justify-between"><span>Subtotal:</span><span>{Number(sale?.subtotal || 0).toFixed(2)}</span></div>
+        <div className="flex justify-between"><span>Subtotal:</span><span>{subtotalVal.toFixed(2)}</span></div>
         {settings?.enableTax && Number(sale?.tax) > 0 && (
           <div className="flex justify-between"><span>Tax:</span><span>{Number(sale.tax).toFixed(2)}</span></div>
         )}
