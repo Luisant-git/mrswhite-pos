@@ -10,7 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import Select from 'react-select';
 import InvoicePrintModal from '../components/InvoicePrintModal';
-import MonthlyEditCalendar from '../components/MonthlyEditCalendar';
+import YearlyEditCalendar from '../components/YearlyEditCalendar';
 import { formatEditDateWords } from '../utils/invoiceEdit';
 
 const storeSettingsSchema = z.object({
@@ -531,8 +531,8 @@ const Settings = () => {
                   </p>
                   
                   {watchStore('enableInvoiceEdit') && (
-                    <div className="ml-6 -mt-2">
-                      <MonthlyEditCalendar
+                    <div className="mt-1">
+                      <YearlyEditCalendar
                         selectedDate={watchStore('invoiceEditFromDate') ?? null}
                         editDays={watchStore('invoiceEditDays') ?? null}
                         isDirty={
