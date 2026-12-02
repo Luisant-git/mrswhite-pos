@@ -37,6 +37,7 @@ interface Settings {
   enableInvoiceEdit?: boolean;
   invoiceEditDays?: number | null;
   invoiceEditFromDate?: string | null;
+  invoiceEditToDate?: string | null;
   panNo?: string;
   bankName?: string;
   bankAccountNo?: string;

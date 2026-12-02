@@ -10,7 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import Select from 'react-select';
 import InvoicePrintModal from '../components/InvoicePrintModal';
-import { formatEditDateWords, getLocalDateStr } from '../utils/invoiceEdit';
+import { formatEditDateWords } from '../utils/invoiceEdit';
 
 const storeSettingsSchema = z.object({
   shopName: z.string().min(1, 'Shop name is required'),
@@ -45,6 +45,7 @@ const storeSettingsSchema = z.object({
     z.number().int('Days must be a whole number').min(1, 'Days must be at least 1').nullable().optional(),
   ),
   invoiceEditFromDate: z.string().nullable().optional(),
+  invoiceEditToDate: z.string().nullable().optional(),
   serviceInvoicePrefix: z.string().optional(),
   servicePrintFormat: z.string().optional(),
   panNo: z.string().optional(),
@@ -52,7 +53,13 @@ const storeSettingsSchema = z.object({
   bankAccountNo: z.string().optional(),
   bankBranchIfsc: z.string().optional(),
   jurisdiction: z.string().optional(),
-});
+}).refine(
+  (data) => !data.invoiceEditFromDate || !data.invoiceEditToDate || data.invoiceEditFromDate <= data.invoiceEditToDate,
+  {
+    message: 'To Date cannot be before From Date',
+    path: ['invoiceEditToDate'],
+  },
+);
 
 type StoreSettingsValues = z.infer<typeof storeSettingsSchema>;
 
@@ -146,6 +153,7 @@ const Settings = () => {
         enableInvoiceEdit: settings.enableInvoiceEdit || false,
         invoiceEditDays: settings.invoiceEditDays ?? null,
         invoiceEditFromDate: settings.invoiceEditFromDate ?? null,
+        invoiceEditToDate: settings.invoiceEditToDate ?? null,
         serviceInvoicePrefix: settings.serviceInvoicePrefix || 'SRV-',
         servicePrintFormat: settings.servicePrintFormat || 'thermal',
         panNo: settings.panNo || '',
@@ -522,29 +530,56 @@ const Settings = () => {
                     <span className="text-[13px] font-bold text-[#334155]">Enable Invoice Editing</span>
                   </label>
                   <p className="text-xs text-gray-500 italic ml-6 -mt-3">
-                    {watchStore('invoiceEditFromDate')
-                      ? `If enabled, users can edit purchase, sales, estimation, and service bills from ${formatEditDateWords(watchStore('invoiceEditFromDate'))} onwards.`
-                      : watchStore('invoiceEditDays')
-                        ? `If enabled, users can edit purchase, sales, estimation, and service bills within ${watchStore('invoiceEditDays')} days of their date.`
-                        : 'If enabled and no date is set, users can edit all purchase, sales, estimation, and service bills (Unlimited).'}
+                    {watchStore('invoiceEditFromDate') && watchStore('invoiceEditToDate')
+                      ? `If enabled, users can edit purchase, sales, estimation, and service bills from ${formatEditDateWords(watchStore('invoiceEditFromDate'))} to ${formatEditDateWords(watchStore('invoiceEditToDate'))}.`
+                      : watchStore('invoiceEditFromDate')
+                        ? `If enabled, users can edit purchase, sales, estimation, and service bills from ${formatEditDateWords(watchStore('invoiceEditFromDate'))} onwards.`
+                        : watchStore('invoiceEditToDate')
+                          ? `If enabled, users can edit purchase, sales, estimation, and service bills up to ${formatEditDateWords(watchStore('invoiceEditToDate'))}.`
+                          : watchStore('invoiceEditDays')
+                            ? `If enabled, users can edit purchase, sales, estimation, and service bills within ${watchStore('invoiceEditDays')} days of their date.`
+                            : 'If enabled and no dates are set, users can edit all purchase, sales, estimation, and service bills (Unlimited).'}
                   </p>
                   
                   {watchStore('enableInvoiceEdit') && (
                     <div className="ml-6 -mt-2">
-                      <label className="block text-[12px] font-bold text-[#334155] mb-1">
-                        Allow Editing From Date (leave empty for Unlimited)
-                      </label>
-                      <input
-                        type="date"
-                        value={watchStore('invoiceEditFromDate') || ''}
-                        max={getLocalDateStr()}
-                        onChange={(e) => {
-                          const val = e.target.value || null;
-                          setValueStore('invoiceEditFromDate', val, { shouldDirty: true });
-                          setValueStore('invoiceEditDays', null, { shouldDirty: true });
-                        }}
-                        className="w-48 px-2 py-1.5 border border-[#CBD5E1] rounded text-[13px] outline-none focus:border-[#3B82F6] bg-white"
-                      />
+                      <div className="flex flex-wrap items-start gap-4">
+                        <div>
+                          <label className="block text-[12px] font-bold text-[#334155] mb-1">
+                            From Date (leave empty for Unlimited)
+                          </label>
+                          <input
+                            type="date"
+                            value={watchStore('invoiceEditFromDate') || ''}
+                            max={watchStore('invoiceEditToDate') || undefined}
+                            onChange={(e) => {
+                              const val = e.target.value || null;
+                              setValueStore('invoiceEditFromDate', val, { shouldDirty: true, shouldValidate: true });
+                              setValueStore('invoiceEditDays', null, { shouldDirty: true });
+                            }}
+                            className="w-44 px-2 py-1.5 border border-[#CBD5E1] rounded text-[13px] outline-none focus:border-[#3B82F6] bg-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[12px] font-bold text-[#334155] mb-1">
+                            To Date (leave empty for Unlimited)
+                          </label>
+                          <input
+                            type="date"
+                            value={watchStore('invoiceEditToDate') || ''}
+                            min={watchStore('invoiceEditFromDate') || undefined}
+                            onChange={(e) => {
+                              const val = e.target.value || null;
+                              setValueStore('invoiceEditToDate', val, { shouldDirty: true, shouldValidate: true });
+                              setValueStore('invoiceEditDays', null, { shouldDirty: true });
+                            }}
+                            className="w-44 px-2 py-1.5 border border-[#CBD5E1] rounded text-[13px] outline-none focus:border-[#3B82F6] bg-white"
+                          />
+                        </div>
+                      </div>
+                      {storeErrors.invoiceEditToDate && (
+                        <p className="text-red-500 text-xs mt-1">{(storeErrors.invoiceEditToDate as any).message}</p>
+                      )}
                     </div>
                   )}
                 </div>

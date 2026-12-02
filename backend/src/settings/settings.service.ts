@@ -58,6 +58,26 @@ export class SettingsService {
   }
 
   async updateSettings(data: any) {
+    const hasFromDate = Object.prototype.hasOwnProperty.call(data, 'invoiceEditFromDate');
+    const hasToDate = Object.prototype.hasOwnProperty.call(data, 'invoiceEditToDate');
+    const parsedFromDate = hasFromDate ? this.parseOptionalEditDate(data.invoiceEditFromDate) : undefined;
+    const parsedToDate = hasToDate ? this.parseOptionalEditDate(data.invoiceEditToDate) : undefined;
+
+    if (hasFromDate || hasToDate) {
+      const existing =
+        hasFromDate && hasToDate
+          ? null
+          : await this.prisma.settings.findUnique({
+              where: { id: 1 },
+              select: { invoiceEditFromDate: true, invoiceEditToDate: true },
+            });
+      const effectiveFrom = hasFromDate ? parsedFromDate : existing?.invoiceEditFromDate ?? null;
+      const effectiveTo = hasToDate ? parsedToDate : existing?.invoiceEditToDate ?? null;
+      if (effectiveFrom && effectiveTo && effectiveFrom > effectiveTo) {
+        throw new BadRequestException('Invoice edit From Date cannot be after To Date.');
+      }
+    }
+
     return this.prisma.settings.upsert({
       where: { id: 1 },
       update: {
@@ -93,9 +113,8 @@ export class SettingsService {
         ...(Object.prototype.hasOwnProperty.call(data, 'invoiceEditDays')
           ? { invoiceEditDays: this.parseOptionalEditDays(data.invoiceEditDays) }
           : {}),
-        ...(Object.prototype.hasOwnProperty.call(data, 'invoiceEditFromDate')
-          ? { invoiceEditFromDate: this.parseOptionalEditDate(data.invoiceEditFromDate) }
-          : {}),
+        ...(hasFromDate ? { invoiceEditFromDate: parsedFromDate } : {}),
+        ...(hasToDate ? { invoiceEditToDate: parsedToDate } : {}),
         panNo: data.panNo,
         bankName: data.bankName,
         bankAccountNo: data.bankAccountNo,
@@ -134,7 +153,8 @@ export class SettingsService {
         servicePrintFormat: data.servicePrintFormat || 'thermal',
         enableInvoiceEdit: data.enableInvoiceEdit === true || data.enableInvoiceEdit === 'true',
         invoiceEditDays: this.parseOptionalEditDays(data.invoiceEditDays),
-        invoiceEditFromDate: this.parseOptionalEditDate(data.invoiceEditFromDate),
+        invoiceEditFromDate: parsedFromDate ?? null,
+        invoiceEditToDate: parsedToDate ?? null,
         panNo: data.panNo,
         bankName: data.bankName,
         bankAccountNo: data.bankAccountNo,

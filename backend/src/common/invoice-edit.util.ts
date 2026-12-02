@@ -41,9 +41,22 @@ export async function assertEditableBySettings(
   }
 
   const docDay = toCalendarDayNumber(documentDate);
+  const fromDay = settings.invoiceEditFromDate
+    ? toCalendarDayNumber(settings.invoiceEditFromDate)
+    : null;
+  const toDay = settings.invoiceEditToDate
+    ? toCalendarDayNumber(settings.invoiceEditToDate)
+    : null;
 
-  if (settings.invoiceEditFromDate) {
-    const fromDay = toCalendarDayNumber(settings.invoiceEditFromDate);
+  if (fromDay !== null || toDay !== null) {
+    if (fromDay !== null && toDay !== null) {
+      if (docDay === null || docDay < fromDay || docDay > toDay) {
+        throw new ForbiddenException(
+          `${documentLabel} can only be edited between ${formatDateWords(settings.invoiceEditFromDate)} and ${formatDateWords(settings.invoiceEditToDate)}.`,
+        );
+      }
+      return;
+    }
     if (fromDay !== null) {
       if (docDay === null || docDay < fromDay) {
         throw new ForbiddenException(
@@ -52,6 +65,12 @@ export async function assertEditableBySettings(
       }
       return;
     }
+    if (docDay === null || docDay > toDay!) {
+      throw new ForbiddenException(
+        `${documentLabel} dated after ${formatDateWords(settings.invoiceEditToDate)} cannot be edited.`,
+      );
+    }
+    return;
   }
 
   const editDays = settings.invoiceEditDays;

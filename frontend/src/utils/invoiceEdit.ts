@@ -58,17 +58,25 @@ export const isWithinEditWindow = (
     enableInvoiceEdit?: boolean;
     invoiceEditDays?: number | null;
     invoiceEditFromDate?: string | null;
+    invoiceEditToDate?: string | null;
   } | null,
 ): boolean => {
   if (!settings?.enableInvoiceEdit) return false;
 
-  if (settings.invoiceEditFromDate) {
-    const fromDay = toCalendarDayNumber(settings.invoiceEditFromDate);
-    if (fromDay !== null) {
-      if (!dateValue) return false;
-      const docDay = toCalendarDayNumber(dateValue);
-      return docDay !== null && docDay >= fromDay;
-    }
+  const fromDay = settings.invoiceEditFromDate
+    ? toCalendarDayNumber(settings.invoiceEditFromDate)
+    : null;
+  const toDay = settings.invoiceEditToDate
+    ? toCalendarDayNumber(settings.invoiceEditToDate)
+    : null;
+
+  if (fromDay !== null || toDay !== null) {
+    if (!dateValue) return false;
+    const docDay = toCalendarDayNumber(dateValue);
+    if (docDay === null) return false;
+    if (fromDay !== null && docDay < fromDay) return false;
+    if (toDay !== null && docDay > toDay) return false;
+    return true;
   }
 
   const rawDays = settings.invoiceEditDays;

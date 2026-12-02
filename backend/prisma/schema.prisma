@@ -568,6 +568,7 @@ model Settings {
   enableInvoiceEdit       Boolean @default(false)
   invoiceEditDays         Int?
   invoiceEditFromDate     String?
+  invoiceEditToDate       String?
   panNo                   String?
   bankName                String?
   bankAccountNo           String?
