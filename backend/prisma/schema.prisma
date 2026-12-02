@@ -566,7 +566,8 @@ model Settings {
   servicePrintFormat      String  @default("thermal")
   enableUnifiedPOS        Boolean @default(false)
   enableInvoiceEdit       Boolean @default(false)
-  invoiceEditDays         Int     @default(30)
+  invoiceEditDays         Int?
+  invoiceEditFromDate     String?
   panNo                   String?
   bankName                String?
   bankAccountNo           String?

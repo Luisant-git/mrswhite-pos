@@ -10,6 +10,8 @@ import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import Select from 'react-select';
 import InvoicePrintModal from '../components/InvoicePrintModal';
+import MonthlyEditCalendar from '../components/MonthlyEditCalendar';
+import { formatEditDateWords } from '../utils/invoiceEdit';
 
 const storeSettingsSchema = z.object({
   shopName: z.string().min(1, 'Shop name is required'),
@@ -39,7 +41,11 @@ const storeSettingsSchema = z.object({
   enableService: z.boolean().optional().default(false),
   enableUnifiedPOS: z.boolean().optional().default(false),
   enableInvoiceEdit: z.boolean().optional().default(false),
-  invoiceEditDays: z.coerce.number().min(1, 'Days must be at least 1').optional().default(30),
+  invoiceEditDays: z.preprocess(
+    (val) => (val === '' || val === null || val === undefined ? null : Number(val)),
+    z.number().int('Days must be a whole number').min(1, 'Days must be at least 1').nullable().optional(),
+  ),
+  invoiceEditFromDate: z.string().nullable().optional(),
   serviceInvoicePrefix: z.string().optional(),
   servicePrintFormat: z.string().optional(),
   panNo: z.string().optional(),
@@ -139,7 +145,8 @@ const Settings = () => {
         enableService: settings.enableService || false,
         enableUnifiedPOS: settings.enableUnifiedPOS || false,
         enableInvoiceEdit: settings.enableInvoiceEdit || false,
-        invoiceEditDays: settings.invoiceEditDays || 30,
+        invoiceEditDays: settings.invoiceEditDays ?? null,
+        invoiceEditFromDate: settings.invoiceEditFromDate ?? null,
         serviceInvoicePrefix: settings.serviceInvoicePrefix || 'SRV-',
         servicePrintFormat: settings.servicePrintFormat || 'thermal',
         panNo: settings.panNo || '',
@@ -515,18 +522,34 @@ const Settings = () => {
                       className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
                     <span className="text-[13px] font-bold text-[#334155]">Enable Invoice Editing</span>
                   </label>
-                  <p className="text-xs text-gray-500 italic ml-6 -mt-3">If enabled, users can edit purchase, sales, estimation, and service bills within {watchStore('invoiceEditDays') || 30} days of their date.</p>
+                  <p className="text-xs text-gray-500 italic ml-6 -mt-3">
+                    {watchStore('invoiceEditFromDate')
+                      ? `If enabled, users can edit purchase, sales, estimation, and service bills from ${formatEditDateWords(watchStore('invoiceEditFromDate'))} onwards.`
+                      : watchStore('invoiceEditDays')
+                        ? `If enabled, users can edit purchase, sales, estimation, and service bills within ${watchStore('invoiceEditDays')} days of their date.`
+                        : 'If enabled, users can edit all purchase, sales, estimation, and service bills with no date limit (Unlimited).'}
+                  </p>
                   
                   {watchStore('enableInvoiceEdit') && (
                     <div className="ml-6 -mt-2">
-                      <label className="block text-[12px] font-bold text-[#334155] mb-1">Invoice Edit Window (Days)</label>
-                      <input
-                        type="number"
-                        {...registerStore('invoiceEditDays')}
-                        className="w-32 px-2 py-1.5 border border-[#CBD5E1] rounded text-[13px] outline-none focus:border-[#3B82F6]"
-                        min="1"
+                      <MonthlyEditCalendar
+                        selectedDate={watchStore('invoiceEditFromDate') ?? null}
+                        editDays={watchStore('invoiceEditDays') ?? null}
+                        isDirty={
+                          (watchStore('invoiceEditFromDate') ?? null) !== (settings?.invoiceEditFromDate ?? null) ||
+                          (watchStore('invoiceEditDays') ?? null) !== (settings?.invoiceEditDays ?? null)
+                        }
+                        isSaving={updateSettingsMutation.isPending}
+                        onSelectDate={(dateStr) => {
+                          setValueStore('invoiceEditFromDate', dateStr, { shouldDirty: true });
+                          setValueStore('invoiceEditDays', null, { shouldDirty: true });
+                        }}
+                        onSetUnlimited={() => {
+                          setValueStore('invoiceEditFromDate', null, { shouldDirty: true });
+                          setValueStore('invoiceEditDays', null, { shouldDirty: true });
+                        }}
+                        onSave={() => handleSubmitStore(onStoreSubmit as any)()}
                       />
-                      {storeErrors.invoiceEditDays && <p className="text-red-500 text-xs mt-1">{(storeErrors.invoiceEditDays as any).message}</p>}
                     </div>
                   )}
                 </div>

@@ -35,7 +35,8 @@ interface Settings {
   servicePrintFormat?: string;
   enableUnifiedPOS?: boolean;
   enableInvoiceEdit?: boolean;
-  invoiceEditDays?: number;
+  invoiceEditDays?: number | null;
+  invoiceEditFromDate?: string | null;
   panNo?: string;
   bankName?: string;
   bankAccountNo?: string;

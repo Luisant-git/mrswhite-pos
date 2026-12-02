@@ -5,6 +5,38 @@ import { PrismaService } from '../prisma/prisma.service';
 export class SettingsService {
   constructor(private prisma: PrismaService) {}
 
+  private parseOptionalEditDays(value: unknown): number | null {
+    if (value === null || value === undefined || value === '') return null;
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed) || parsed <= 0) return null;
+    return Math.floor(parsed);
+  }
+
+  private parseOptionalEditDate(value: unknown): string | null {
+    if (value === null || value === undefined || value === '') return null;
+    if (typeof value !== 'string') {
+      throw new BadRequestException('Invalid invoice edit from date.');
+    }
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+    if (!match) {
+      throw new BadRequestException('Invoice edit from date must be in YYYY-MM-DD format.');
+    }
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const probe = new Date(Date.UTC(year, month - 1, day));
+    if (
+      probe.getUTCFullYear() !== year ||
+      probe.getUTCMonth() !== month - 1 ||
+      probe.getUTCDate() !== day
+    ) {
+      throw new BadRequestException('Invalid calendar date for invoice edit window.');
+    }
+    return trimmed;
+  }
+
   async getSettings() {
     let settings = await this.prisma.settings.findUnique({
       where: { id: 1 },
@@ -58,7 +90,12 @@ export class SettingsService {
         serviceInvoicePrefix: data.serviceInvoicePrefix || 'SRV-',
         servicePrintFormat: data.servicePrintFormat || 'thermal',
         enableInvoiceEdit: data.enableInvoiceEdit === true || data.enableInvoiceEdit === 'true',
-        invoiceEditDays: data.invoiceEditDays ? Number(data.invoiceEditDays) : 30,
+        ...(Object.prototype.hasOwnProperty.call(data, 'invoiceEditDays')
+          ? { invoiceEditDays: this.parseOptionalEditDays(data.invoiceEditDays) }
+          : {}),
+        ...(Object.prototype.hasOwnProperty.call(data, 'invoiceEditFromDate')
+          ? { invoiceEditFromDate: this.parseOptionalEditDate(data.invoiceEditFromDate) }
+          : {}),
         panNo: data.panNo,
         bankName: data.bankName,
         bankAccountNo: data.bankAccountNo,
@@ -96,7 +133,8 @@ export class SettingsService {
         serviceInvoicePrefix: data.serviceInvoicePrefix || 'SRV-',
         servicePrintFormat: data.servicePrintFormat || 'thermal',
         enableInvoiceEdit: data.enableInvoiceEdit === true || data.enableInvoiceEdit === 'true',
-        invoiceEditDays: data.invoiceEditDays ? Number(data.invoiceEditDays) : 30,
+        invoiceEditDays: this.parseOptionalEditDays(data.invoiceEditDays),
+        invoiceEditFromDate: this.parseOptionalEditDate(data.invoiceEditFromDate),
         panNo: data.panNo,
         bankName: data.bankName,
         bankAccountNo: data.bankAccountNo,

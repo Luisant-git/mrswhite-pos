@@ -1,8 +1,34 @@
 import { ForbiddenException } from '@nestjs/common';
 
+const MS_PER_DAY = 86_400_000;
+
+function toCalendarDayNumber(value: Date | string): number | null {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    const [y, m, d] = value.trim().split('-').map(Number);
+    return Math.floor(Date.UTC(y, m - 1, d) / MS_PER_DAY);
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return Math.floor(
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / MS_PER_DAY,
+  );
+}
+
+function formatDateWords(dateStr: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (!match) return dateStr;
+  const [, y, m, d] = match;
+  return new Date(Date.UTC(Number(y), Number(m) - 1, Number(d))).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
 /**
- * Ensures invoice/estimation editing is enabled in Settings and the document
- * date falls within the configured edit window.
+ * Ensures invoice/estimation editing is enabled in Settings and, when a start
+ * date or day limit is configured, the document calendar date falls within that window.
  */
 export async function assertEditableBySettings(
   tx: any,
@@ -14,10 +40,27 @@ export async function assertEditableBySettings(
     throw new ForbiddenException('Invoice editing is disabled in Settings.');
   }
 
-  const docTime = new Date(documentDate).getTime();
-  const editDays = settings?.invoiceEditDays || 30;
-  const cutoff = Date.now() - editDays * 24 * 60 * 60 * 1000;
-  if (docTime < cutoff) {
+  const docDay = toCalendarDayNumber(documentDate);
+
+  if (settings.invoiceEditFromDate) {
+    const fromDay = toCalendarDayNumber(settings.invoiceEditFromDate);
+    if (fromDay !== null) {
+      if (docDay === null || docDay < fromDay) {
+        throw new ForbiddenException(
+          `${documentLabel} dated before ${formatDateWords(settings.invoiceEditFromDate)} cannot be edited.`,
+        );
+      }
+      return;
+    }
+  }
+
+  const editDays = settings.invoiceEditDays;
+  if (editDays == null || editDays <= 0) {
+    return;
+  }
+
+  const todayDay = toCalendarDayNumber(new Date());
+  if (docDay === null || todayDay === null || todayDay - docDay > editDays) {
     throw new ForbiddenException(
       `${documentLabel} can only be edited within ${editDays} days of its date.`,
     );
