@@ -22,7 +22,6 @@
     "lucide-react": "^1.30.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.2.8",
-    "react-calendar": "^6.0.1",
     "react-dom": "^19.2.8",
     "react-hook-form": "^7.85.0",
     "react-hot-toast": "^2.6.0",

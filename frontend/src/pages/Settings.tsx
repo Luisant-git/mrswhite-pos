@@ -10,8 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import Select from 'react-select';
 import InvoicePrintModal from '../components/InvoicePrintModal';
-import InvoiceEditCalendar from '../components/InvoiceEditCalendar';
-import { formatEditDateWords } from '../utils/invoiceEdit';
+import { formatEditDateWords, getLocalDateStr } from '../utils/invoiceEdit';
 
 const storeSettingsSchema = z.object({
   shopName: z.string().min(1, 'Shop name is required'),
@@ -527,28 +526,24 @@ const Settings = () => {
                       ? `If enabled, users can edit purchase, sales, estimation, and service bills from ${formatEditDateWords(watchStore('invoiceEditFromDate'))} onwards.`
                       : watchStore('invoiceEditDays')
                         ? `If enabled, users can edit purchase, sales, estimation, and service bills within ${watchStore('invoiceEditDays')} days of their date.`
-                        : 'If enabled, users can edit all purchase, sales, estimation, and service bills with no date limit (Unlimited).'}
+                        : 'If enabled and no date is set, users can edit all purchase, sales, estimation, and service bills (Unlimited).'}
                   </p>
                   
                   {watchStore('enableInvoiceEdit') && (
                     <div className="ml-6 -mt-2">
-                      <InvoiceEditCalendar
-                        selectedDate={watchStore('invoiceEditFromDate') ?? null}
-                        editDays={watchStore('invoiceEditDays') ?? null}
-                        isDirty={
-                          (watchStore('invoiceEditFromDate') ?? null) !== (settings?.invoiceEditFromDate ?? null) ||
-                          (watchStore('invoiceEditDays') ?? null) !== (settings?.invoiceEditDays ?? null)
-                        }
-                        isSaving={updateSettingsMutation.isPending}
-                        onSelectDate={(dateStr) => {
-                          setValueStore('invoiceEditFromDate', dateStr, { shouldDirty: true });
+                      <label className="block text-[12px] font-bold text-[#334155] mb-1">
+                        Allow Editing From Date (leave empty for Unlimited)
+                      </label>
+                      <input
+                        type="date"
+                        value={watchStore('invoiceEditFromDate') || ''}
+                        max={getLocalDateStr()}
+                        onChange={(e) => {
+                          const val = e.target.value || null;
+                          setValueStore('invoiceEditFromDate', val, { shouldDirty: true });
                           setValueStore('invoiceEditDays', null, { shouldDirty: true });
                         }}
-                        onSetUnlimited={() => {
-                          setValueStore('invoiceEditFromDate', null, { shouldDirty: true });
-                          setValueStore('invoiceEditDays', null, { shouldDirty: true });
-                        }}
-                        onSave={() => handleSubmitStore(onStoreSubmit as any)()}
+                        className="w-48 px-2 py-1.5 border border-[#CBD5E1] rounded text-[13px] outline-none focus:border-[#3B82F6] bg-white"
                       />
                     </div>
                   )}
