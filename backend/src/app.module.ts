@@ -33,6 +33,7 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 import { ConfigModule } from '@nestjs/config';
 import { join } from 'path';
 import { EstimationsModule } from './estimations/estimations.module';
+import { OrdersModule } from './orders/orders.module';
 import { ServiceItemsModule } from './service-items/service-items.module';
 import { ServiceSalesModule } from './service-sales/service-sales.module';
 
@@ -74,6 +75,7 @@ import { ServiceSalesModule } from './service-sales/service-sales.module';
     RawMaterialsModule,
     RolesModule,
     EstimationsModule,
+    OrdersModule,
     ServiceItemsModule,
     ServiceSalesModule,
   ],

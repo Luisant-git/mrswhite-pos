@@ -26,6 +26,7 @@ model User {
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
   estimations      Estimation[]
+  orders           Order[]
 }
 
 model Role {
@@ -126,6 +127,7 @@ model Customer {
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   estimations Estimation[]
+  orders      Order[]
 }
 
 model CustomerProductRate {
@@ -151,6 +153,7 @@ model PaymentMode {
   rawMaterialPurchases RawMaterialPurchase[]
   estimations          Estimation[]
   serviceSales         ServiceSale[]
+  orders               Order[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -226,6 +229,7 @@ model Product {
   noOfUps                Int?
   rawMaterials           ProductRawMaterial[]
   estimationItems        EstimationItem[]
+  orderItems             OrderItem[]
 }
 
 // ------------------------------------------------------
@@ -790,4 +794,55 @@ model ServiceSaleItem {
   discount    Decimal @default(0)
   tax         Decimal @default(0)
   amount      Decimal
+}
+
+// ------------------------------------------------------
+// Order Taking Models (Mobile APK & Order Management)
+// ------------------------------------------------------
+
+model Order {
+  id      Int      @id @default(autoincrement())
+  orderNo String   @unique
+  date    DateTime @default(now())
+
+  customerId Int
+  customer   Customer @relation(fields: [customerId], references: [id])
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id])
+
+  paymentModeId Int?         @default(1)
+  paymentMode   PaymentMode? @relation(fields: [paymentModeId], references: [id])
+
+  orderType     String  @default("SALE") // "SALE" | "ESTIMATION"
+  status        String  @default("Pending") // "Pending" | "Converted" | "Cancelled"
+  convertedType String? // "SALE" | "ESTIMATION"
+  convertedRef  String? // e.g. INV-00001 or EST-00001
+
+  subtotal   Decimal @default(0)
+  discount   Decimal @default(0)
+  tax        Decimal @default(0)
+  grandTotal Decimal @default(0)
+  notes      String?
+
+  items OrderItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model OrderItem {
+  id      Int   @id @default(autoincrement())
+  orderId Int
+  order   Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  productId Int
+  product   Product @relation(fields: [productId], references: [id])
+
+  quantity     Decimal
+  freeQuantity Decimal @default(0)
+  rate         Decimal
+  discount     Decimal @default(0)
+  tax          Decimal @default(0)
+  amount       Decimal
 }
