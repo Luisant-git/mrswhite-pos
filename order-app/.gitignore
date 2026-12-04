@@ -1,0 +1,10 @@
+web/node_modules/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+web/.env
+.env
+*.iml
+.DS_Store
+
