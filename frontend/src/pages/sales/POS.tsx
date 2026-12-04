@@ -134,6 +134,7 @@ const POS = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const estimationId = searchParams.get('estimationId');
+  const orderId = searchParams.get('orderId');
   const editId = searchParams.get('editId');
   const queryClient = useQueryClient();
 
@@ -295,6 +296,12 @@ const POS = () => {
     enabled: !!estimationId,
   });
 
+  const { data: orderData } = useQuery({
+    queryKey: ['order', orderId],
+    queryFn: async () => (await api.get(`/orders/${orderId}`)).data,
+    enabled: !!orderId,
+  });
+
   const { data: editSaleData } = useQuery({
     queryKey: ['sale', editId],
     queryFn: async () => (await api.get(`/sales/${editId}`)).data,
@@ -332,6 +339,34 @@ const POS = () => {
       setValue('items', posItems);
     }
   }, [estimationData, setValue]);
+
+  // Pre-fill from mobile Order
+  useEffect(() => {
+    if (orderData && orderData.items && !editId) {
+      setValue('customerId', Number(orderData.customerId) || 0);
+      if (orderData.paymentModeId) {
+        setValue('paymentModeId', Number(orderData.paymentModeId));
+      }
+      setValue('grossAmount', Number(orderData.subtotal));
+      setValue('totalDiscount', Number(orderData.discount || 0));
+      setValue('netAmount', Number(orderData.grandTotal));
+
+      const posItems = orderData.items.map((item: any) => ({
+        productId: item.productId,
+        quantity: Number(item.quantity),
+        freeQuantity: Number(item.freeQuantity) || 0,
+        stock: item.product?.currentStock || 0,
+        rate: Number(item.rate),
+        unit: item.product?.unit?.shortCode || item.product?.unit?.name || 'Nos',
+        discPercent: 0,
+        discAmt: Number(item.discount || 0),
+        tax: Number(item.tax) || 0,
+        total: Number(item.amount),
+        isEstimationItem: true
+      }));
+      setValue('items', posItems);
+    }
+  }, [orderData, editId, setValue]);
 
   // Pre-fill from an existing sale (edit mode)
   useEffect(() => {
@@ -564,6 +599,19 @@ const POS = () => {
           await api.patch(`/estimations/${estimationId}/status`, { status: 'Converted' });
         } catch (e) {
           console.error("Failed to update estimation status", e);
+        }
+      }
+
+      if (orderId && !editId) {
+        try {
+          await api.patch(`/orders/${orderId}/status`, {
+            status: 'Converted',
+            convertedType: 'SALE',
+            convertedRef: res?.data?.invoiceNo || ''
+          });
+          queryClient.invalidateQueries({ queryKey: ['orders'] });
+        } catch (e) {
+          console.error("Failed to update order status", e);
         }
       }
 

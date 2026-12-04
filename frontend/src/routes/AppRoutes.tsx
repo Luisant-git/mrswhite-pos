@@ -37,6 +37,7 @@ import SalesHistory from '../pages/sales/SalesHistory';
 import SalesView from '../pages/sales/SalesView';
 import CustomerReceipts from '../pages/sales/CustomerReceipts';
 import SalesReturn from '../pages/sales/SalesReturn';
+import OrdersList from '../pages/sales/OrdersList';
 
 // Raw Materials & Production
 import RawMaterialMaster from '../pages/raw-materials/RawMaterialMaster';
@@ -126,6 +127,7 @@ const AppRoutes = () => {
         <Route element={<ProtectedRoute requiredPerms="sales_pos" />}><Route path="/sales/pos" element={<POS />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="sales_estimation" />}><Route path="/sales/estimation" element={<Estimation />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="sales_estimation" />}><Route path="/sales/estimation-list" element={<EstimationList />} /></Route>
+        <Route element={<ProtectedRoute requiredPerms={['sales_pos', 'sales_estimation']} />}><Route path="/sales/orders" element={<OrdersList />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="sales_receipts" />}><Route path="/sales/receipts" element={<CustomerReceipts />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="sales_return" />}><Route path="/sales/return" element={<SalesReturn />} /></Route>
         <Route element={<ProtectedRoute requiredPerms={['sales_pos', 'sales_return', 'sales_receipts']} />}><Route path="/sales/history" element={<SalesHistory />} /></Route>

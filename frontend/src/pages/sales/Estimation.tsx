@@ -77,6 +77,7 @@ const Estimation = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const editId = searchParams.get('editId');
+  const orderId = searchParams.get('orderId');
   const queryClient = useQueryClient();
 
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
@@ -176,6 +177,39 @@ const Estimation = () => {
     queryFn: async () => (await api.get(`/estimations/${editId}`)).data,
     enabled: !!editId,
   });
+
+  const { data: orderData } = useQuery({
+    queryKey: ['order', orderId],
+    queryFn: async () => (await api.get(`/orders/${orderId}`)).data,
+    enabled: !!orderId,
+  });
+
+  // Pre-fill from mobile Order
+  useEffect(() => {
+    if (orderData && orderData.items && !editId) {
+      setValue('customerId', Number(orderData.customerId) || 0);
+      if (orderData.paymentModeId) {
+        setValue('paymentModeId', Number(orderData.paymentModeId));
+      }
+      setValue('grossAmount', Number(orderData.subtotal));
+      setValue('totalDiscount', Number(orderData.discount || 0));
+      setValue('netAmount', Number(orderData.grandTotal));
+
+      const estItems = orderData.items.map((item: any) => ({
+        productId: item.productId,
+        quantity: Number(item.quantity),
+        freeQuantity: Number(item.freeQuantity) || 0,
+        stock: item.product?.currentStock || 0,
+        rate: Number(item.rate),
+        unit: item.product?.unit?.shortCode || item.product?.unit?.name || 'Nos',
+        discPercent: 0,
+        discAmt: Number(item.discount || 0),
+        tax: Number(item.tax) || 0,
+        total: Number(item.amount)
+      }));
+      setValue('items', estItems);
+    }
+  }, [orderData, editId, setValue]);
 
   // Pre-fill from edit
   useEffect(() => {
@@ -363,8 +397,21 @@ const Estimation = () => {
 
   const createMutation = useMutation({
     mutationFn: (data: any) => editId ? api.put(`/estimations/${editId}`, data) : api.post('/estimations', data),
-    onSuccess: (res: any) => {
+    onSuccess: async (res: any) => {
       toast.success(editId ? 'Estimation updated successfully!' : 'Estimation recorded successfully!');
+
+      if (orderId && !editId) {
+        try {
+          await api.patch(`/orders/${orderId}/status`, {
+            status: 'Converted',
+            convertedType: 'ESTIMATION',
+            convertedRef: res?.data?.estimationNo || ''
+          });
+          queryClient.invalidateQueries({ queryKey: ['orders'] });
+        } catch (e) {
+          console.error('Failed to update order status', e);
+        }
+      }
 
       setTimeout(async () => {
         if (printAfterSaveRef.current) {

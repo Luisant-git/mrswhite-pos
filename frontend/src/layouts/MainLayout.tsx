@@ -286,7 +286,7 @@ const MainLayout = () => {
               {hasPerm('mfg_production') && <MobileDropdownItem to="/production" icon="fa-cogs" title="Production Entry" />}
             </MobileNavDropdown>
 
-            <MobileNavDropdown title="Sales" icon="fa-shopping-cart" isActive={isSalesActive && location.pathname !== '/sales/estimation'}>
+            <MobileNavDropdown title="Sales" icon="fa-shopping-cart" isActive={isSalesActive && location.pathname !== '/sales/estimation' && location.pathname !== '/sales/orders'}>
               <MobileDropdownItem to="/sales/pos" icon="fa-th-large" title="Sales Entry (POS)" />
               <MobileDropdownItem to="/sales" icon="fa-list" title="Sales List" end />
               <MobileDropdownItem to="/sales/return" icon="fa-reply" title="Sales Return" isDanger />
@@ -426,7 +426,7 @@ const MainLayout = () => {
                   )}
 
                   {hasAnyPerm(['sales_pos', 'sales_return', 'sales_receipts']) && (
-                    <NavDropdown title="Sales" icon="fa-shopping-cart" isActive={isSalesActive && location.pathname !== '/sales/estimation'} compact={showBackButton} isCrowded={isCrowded}>
+                    <NavDropdown title="Sales" icon="fa-shopping-cart" isActive={isSalesActive && location.pathname !== '/sales/estimation' && location.pathname !== '/sales/orders'} compact={showBackButton} isCrowded={isCrowded}>
                       {hasPerm('sales_pos') && <DropdownItem to="/sales/pos" icon="fa-th-large" title="Sales Entry (POS)" />}
                       {hasPerm('sales_pos') && <DropdownItem to="/sales" icon="fa-list" title="Sales List" end />}
                       {hasPerm('sales_return') && <DropdownItem to="/sales/return" icon="fa-reply" title="Sales Return" isDanger />}
@@ -646,7 +646,7 @@ const MainLayout = () => {
                 )}
 
                 {hasAnyPerm(['sales_pos', 'sales_return', 'sales_receipts']) && (
-                  <MobileNavDropdown title="Sales" icon="fa-shopping-cart" isActive={isSalesActive}>
+                  <MobileNavDropdown title="Sales" icon="fa-shopping-cart" isActive={isSalesActive && location.pathname !== '/sales/orders'}>
                     {hasPerm('sales_pos') && <MobileDropdownItem to="/sales/pos" icon="fa-th-large" title="Sales Entry (POS)" onClick={closeMobileMenu} />}
                     {hasPerm('sales_pos') && <MobileDropdownItem to="/sales" icon="fa-list" title="Sales List" end onClick={closeMobileMenu} />}
                     {hasPerm('sales_pos') && <MobileDropdownItem to="/sales/estimation" icon="fa-file-invoice" title="Estimation" onClick={closeMobileMenu} />}
