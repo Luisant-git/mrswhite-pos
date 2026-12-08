@@ -6,6 +6,7 @@ import { downloadStockReportPdf, shareStockReportPdf } from '../utils/pdf';
 interface StockReportTabProps {
   orders?: any[];
   shopInfo?: any;
+  currentUser?: any;
   onSessionExpired: () => void;
 }
 
@@ -15,10 +16,18 @@ const toLocalYmd = (value: any): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-function buildLocalStockReport(orders: any[], date: string, orderType: 'ALL' | 'SALE' | 'ESTIMATION') {
+function buildLocalStockReport(
+  orders: any[],
+  date: string,
+  orderType: 'ALL' | 'SALE' | 'ESTIMATION',
+  userId?: number,
+) {
   const matchingOrders = (orders || []).filter((order) => {
     if (order?.status === 'Cancelled') return false;
     if (orderType !== 'ALL' && order?.orderType !== orderType) return false;
+    if (userId && userId > 0 && Number(order?.userId) !== Number(userId)) {
+      return false;
+    }
     const orderYmd = toLocalYmd(order?.createdAt || order?.date);
     return !date || orderYmd === date;
   });
@@ -75,15 +84,19 @@ function buildLocalStockReport(orders: any[], date: string, orderType: 'ALL' | '
 export const StockReportTab: React.FC<StockReportTabProps> = ({
   orders = [],
   shopInfo,
+  currentUser,
   onSessionExpired,
 }) => {
+  const ownUserId = currentUser?.id > 0 ? Number(currentUser.id) : undefined;
+  const userLabel = currentUser?.name || currentUser?.username || 'My Orders';
+
   const [date, setDate] = useState(() => toLocalYmd(new Date()));
   const [orderType, setOrderType] = useState<'ALL' | 'SALE' | 'ESTIMATION'>('ALL');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [report, setReport] = useState<{ summary: any; items: any[] }>(() =>
-    buildLocalStockReport(orders, toLocalYmd(new Date()), 'ALL'),
+    buildLocalStockReport(orders, toLocalYmd(new Date()), 'ALL', ownUserId),
   );
 
   const fetchReport = useCallback(async () => {
@@ -93,25 +106,26 @@ export const StockReportTab: React.FC<StockReportTabProps> = ({
       const params = new URLSearchParams();
       if (date) params.set('date', date);
       if (orderType !== 'ALL') params.set('orderType', orderType);
+      if (ownUserId) params.set('userId', String(ownUserId));
       const data = await apiRequest<{ summary: any; items: any[] }>(
         `/orders/report/stock-summary?${params.toString()}`,
       );
       setReport(
         data && Array.isArray(data.items)
           ? data
-          : buildLocalStockReport(orders, date, orderType),
+          : buildLocalStockReport(orders, date, orderType, ownUserId),
       );
     } catch (err: any) {
       if (err?.message === 'SESSION_EXPIRED') {
         onSessionExpired();
       } else {
         // Fallback to aggregating loaded orders if server has not deployed /orders/report/stock-summary yet
-        setReport(buildLocalStockReport(orders, date, orderType));
+        setReport(buildLocalStockReport(orders, date, orderType, ownUserId));
       }
     } finally {
       setLoading(false);
     }
-  }, [date, orderType, orders, onSessionExpired]);
+  }, [date, orderType, ownUserId, orders, onSessionExpired]);
 
   useEffect(() => {
     fetchReport();
@@ -154,7 +168,7 @@ export const StockReportTab: React.FC<StockReportTabProps> = ({
             <button
               type="button"
               disabled={report.items.length === 0}
-              onClick={() => downloadStockReportPdf(report, orderType, shopInfo)}
+              onClick={() => downloadStockReportPdf(report, `${orderType} • ${userLabel}`, shopInfo)}
               className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 disabled:opacity-50 text-[#1B2358] border border-indigo-200 text-[11px] font-bold whitespace-nowrap flex items-center gap-1 active:scale-95"
             >
               <Download size={13} className="shrink-0" /> Stock PDF
@@ -162,7 +176,7 @@ export const StockReportTab: React.FC<StockReportTabProps> = ({
             <button
               type="button"
               disabled={report.items.length === 0}
-              onClick={() => shareStockReportPdf(report, orderType, shopInfo)}
+              onClick={() => shareStockReportPdf(report, `${orderType} • ${userLabel}`, shopInfo)}
               className="min-h-[34px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold whitespace-nowrap flex items-center gap-1 active:scale-95 shadow-sm"
             >
               <Share2 size={13} className="shrink-0" /> Share
@@ -237,7 +251,7 @@ export const StockReportTab: React.FC<StockReportTabProps> = ({
       </div>
 
       {/* Product Breakdown List */}
-      <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-2 pb-4">
+      <div className="flex-1 overflow-y-auto px-3 py-2.5 pb-4 space-y-2">
         {error && (
           <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold p-3 rounded-xl">
             {error}
@@ -257,7 +271,8 @@ export const StockReportTab: React.FC<StockReportTabProps> = ({
             </div>
           </div>
         ) : (
-          filteredItems.map((item) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {filteredItems.map((item) => (
             <div
               key={item.productId}
               className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-center justify-between gap-3"
@@ -296,7 +311,8 @@ export const StockReportTab: React.FC<StockReportTabProps> = ({
                 </div>
               </div>
             </div>
-          ))
+            ))}
+          </div>
         )}
       </div>
     </div>

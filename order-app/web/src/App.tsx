@@ -20,6 +20,7 @@ import {
   BarChart3,
   Download,
   Share2,
+  UserPlus,
 } from 'lucide-react';
 import {
   apiRequest,
@@ -72,6 +73,7 @@ export default function App() {
 
   // Modals
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
+  const [customerPickerMode, setCustomerPickerMode] = useState<'select' | 'create'>('select');
   const [showReviewSheet, setShowReviewSheet] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -108,10 +110,15 @@ export default function App() {
   }, [handleSessionExpired]);
 
   const loadOrders = useCallback(async () => {
+    if (!user) return;
     setLoadingOrders(true);
     try {
-      const data = await apiRequest<any[]>('/orders');
-      setSavedOrders(Array.isArray(data) ? data : []);
+      const qs = user?.id > 0 ? `?userId=${encodeURIComponent(String(user.id))}` : '';
+      const data = await apiRequest<any[]>(`/orders${qs}`);
+      const list = Array.isArray(data) ? data : [];
+      const scoped =
+        user?.id > 0 ? list.filter((o) => Number(o.userId) === Number(user.id)) : list;
+      setSavedOrders(scoped);
     } catch (err: any) {
       if (err?.message === 'SESSION_EXPIRED') {
         handleSessionExpired();
@@ -119,7 +126,7 @@ export default function App() {
     } finally {
       setLoadingOrders(false);
     }
-  }, [handleSessionExpired]);
+  }, [user, handleSessionExpired]);
 
   useEffect(() => {
     if (user) {
@@ -423,18 +430,18 @@ export default function App() {
   }
 
   return (
-    <div className="h-[100dvh] w-full max-w-md mx-auto sm:shadow-2xl sm:border-x sm:border-slate-200 flex flex-col bg-[#F3F5F9] overflow-hidden">
+    <div className="h-[100dvh] w-full max-w-md md:max-w-2xl mx-auto md:shadow-2xl md:border-x md:border-slate-200 flex flex-col bg-[#F3F5F9] overflow-hidden">
       {/* Top App Bar */}
       <header className="bg-gradient-to-r from-[#1B2358] to-[#26327C] text-white px-4 py-2.5 flex items-center justify-between shadow-md shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
-            src={mrsWhiteLogo}
-            alt="Mrs. White"
-            className="h-9 w-auto object-contain shrink-0 drop-shadow-sm select-none"
+            src={settings?.logoImage || mrsWhiteLogo}
+            alt={settings?.shopName || 'Orders'}
+            className="h-9 w-auto object-contain shrink-0 drop-shadow-sm select-none rounded-lg"
           />
           <div className="min-w-0">
-            <div className="text-sm font-black tracking-wide leading-tight truncate">
-              MRS. WHITE ORDERS
+            <div className="text-sm font-black tracking-wide leading-tight truncate uppercase">
+              {settings?.shopName || 'FIELD ORDERS'}
             </div>
             <div className="text-[11px] text-indigo-200 font-medium truncate">
               Hi, {user?.name || user?.username || 'User'}
@@ -490,57 +497,77 @@ export default function App() {
               </div>
             )}
 
-            {/* Customer Selector */}
-            <button
-              type="button"
-              onClick={() => setShowCustomerPicker(true)}
-              className="w-full flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 active:border-[#1B2358] rounded-2xl px-3.5 py-2.5 text-left"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-indigo-100 text-[#1B2358] flex items-center justify-center shrink-0">
-                  <User size={18} />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Customer Master
+            {/* Unified Customer Selector + Quick Add New */}
+            <div className="flex items-stretch bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomerPickerMode('select');
+                  setShowCustomerPicker(true);
+                }}
+                className="flex-1 min-w-0 flex items-center justify-between gap-2 px-3 py-2.5 text-left active:bg-slate-100 transition-colors"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-indigo-100 text-[#1B2358] flex items-center justify-center shrink-0">
+                    <User size={16} />
                   </div>
-                  <div className="text-sm font-extrabold text-slate-900 truncate">
-                    {selectedCustomer
-                      ? selectedCustomer.name
-                      : paymentChoice === 'Cash'
-                      ? 'Walk-in / Cash Customer'
-                      : 'Tap to Select Customer *'}
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 leading-tight">
+                      Customer Master
+                    </div>
+                    <div className="text-[13px] sm:text-sm font-extrabold text-slate-900 truncate">
+                      {selectedCustomer
+                        ? selectedCustomer.name
+                        : paymentChoice === 'Cash'
+                        ? 'Walk-in / Cash Customer'
+                        : 'Tap to Select Customer *'}
+                    </div>
                   </div>
                 </div>
-              </div>
-              <ChevronRight size={18} className="text-slate-400 shrink-0" />
-            </button>
+                <ChevronRight size={16} className="text-slate-400 shrink-0" />
+              </button>
+
+              <div className="w-px bg-slate-200 my-2 shrink-0" />
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomerPickerMode('create');
+                  setShowCustomerPicker(true);
+                }}
+                className="px-3 sm:px-3.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-extrabold text-xs whitespace-nowrap flex items-center justify-center gap-1 shrink-0 active:bg-emerald-200 transition-colors"
+                title="Add New Customer"
+              >
+                <UserPlus size={14} className="shrink-0" />
+                <span>New</span>
+              </button>
+            </div>
 
             {/* Cash/Credit + Sales/Estimation Switches */}
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
               {/* Cash / Credit */}
               <div className="bg-slate-100 p-1 rounded-xl grid grid-cols-2 gap-1">
                 <button
                   type="button"
                   onClick={() => setPaymentChoice('Cash')}
-                  className={`py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1 transition-all ${
+                  className={`py-2 px-1 rounded-lg text-[11px] min-[375px]:text-xs font-extrabold whitespace-nowrap flex items-center justify-center gap-1 transition-all ${
                     paymentChoice === 'Cash'
                       ? 'bg-emerald-600 text-white shadow-sm'
                       : 'text-slate-600'
                   }`}
                 >
-                  <Banknote size={14} /> Cash
+                  <Banknote size={13} className="shrink-0" /> Cash
                 </button>
                 <button
                   type="button"
                   onClick={() => setPaymentChoice('Credit')}
-                  className={`py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1 transition-all ${
+                  className={`py-2 px-1 rounded-lg text-[11px] min-[375px]:text-xs font-extrabold whitespace-nowrap flex items-center justify-center gap-1 transition-all ${
                     paymentChoice === 'Credit'
                       ? 'bg-purple-600 text-white shadow-sm'
                       : 'text-slate-600'
                   }`}
                 >
-                  <CreditCard size={14} /> Credit
+                  <CreditCard size={13} className="shrink-0" /> Credit
                 </button>
               </div>
 
@@ -549,24 +576,24 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setOrderType('SALE')}
-                  className={`py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1 transition-all ${
+                  className={`py-2 px-1 rounded-lg text-[11px] min-[375px]:text-xs font-extrabold whitespace-nowrap flex items-center justify-center gap-1 transition-all ${
                     orderType === 'SALE'
                       ? 'bg-[#1B2358] text-white shadow-sm'
                       : 'text-slate-600'
                   }`}
                 >
-                  <Receipt size={13} /> Sales
+                  <Receipt size={13} className="shrink-0" /> Sales
                 </button>
                 <button
                   type="button"
                   onClick={() => setOrderType('ESTIMATION')}
-                  className={`py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1 transition-all ${
+                  className={`py-2 px-1 rounded-lg text-[11px] min-[375px]:text-xs font-extrabold whitespace-nowrap flex items-center justify-center gap-1 transition-all ${
                     orderType === 'ESTIMATION'
                       ? 'bg-amber-500 text-white shadow-sm'
                       : 'text-slate-600'
                   }`}
                 >
-                  <FileText size={13} /> Est.
+                  <FileText size={13} className="shrink-0" /> Est.
                 </button>
               </div>
             </div>
@@ -594,7 +621,7 @@ export default function App() {
           </div>
 
           {/* Product List */}
-          <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-2 pb-4">
+          <div className="flex-1 overflow-y-auto px-3 py-2.5 pb-4">
             {loadingMasters && products.length === 0 ? (
               <div className="py-14 text-center text-sm text-slate-400 font-semibold">
                 Loading products...
@@ -604,7 +631,8 @@ export default function App() {
                 No products match your search.
               </div>
             ) : (
-              filteredProducts.map((product) => {
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {filteredProducts.map((product) => {
                 const prodId = Number(product.id);
                 const cartItem = cart.find((i) => i.productId === prodId);
                 const rate = resolveProductRate(product);
@@ -707,7 +735,8 @@ export default function App() {
                     </div>
                   </div>
                 );
-              })
+                })}
+              </div>
             )}
           </div>
 
@@ -752,6 +781,7 @@ export default function App() {
             orders={savedOrders}
             loading={loadingOrders}
             shopInfo={settings}
+            currentUser={user}
             onRefresh={loadOrders}
           />
         </div>
@@ -760,6 +790,7 @@ export default function App() {
           <StockReportTab
             orders={savedOrders}
             shopInfo={settings}
+            currentUser={user}
             onSessionExpired={handleSessionExpired}
           />
         </div>
@@ -802,13 +833,18 @@ export default function App() {
         </button>
       </nav>
 
-      {/* Customer Picker Modal */}
+      {/* Customer Picker & New Entry Modal */}
       <CustomerPickerModal
         isOpen={showCustomerPicker}
+        initialMode={customerPickerMode}
         customers={customers}
         selectedCustomerId={customerId}
         allowCashWalkIn={paymentChoice === 'Cash'}
         onSelect={(id) => setCustomerId(id)}
+        onCustomerCreated={(newCustomer) => {
+          setCustomers((prev) => [newCustomer, ...prev.filter((c) => Number(c.id) !== Number(newCustomer.id))]);
+        }}
+        onSessionExpired={handleSessionExpired}
         onClose={() => setShowCustomerPicker(false)}
       />
 

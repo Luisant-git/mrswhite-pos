@@ -2,10 +2,17 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import mrsWhiteLogo from '../assets/mrswhite-logo.png';
 
-async function loadLogoDataUrl(): Promise<string | null> {
+async function loadLogoDataUrl(shopInfo?: any): Promise<string | null> {
+  const customLogo = shopInfo?.logoImage;
+  const shopNameUpper = String(shopInfo?.shopName || '').toUpperCase();
+  const useDefaultAsset =
+    !customLogo && (!shopNameUpper || shopNameUpper.includes('WHITE'));
+  const src = customLogo || (useDefaultAsset ? mrsWhiteLogo : null);
+  if (!src) return null;
+
   try {
-    if (typeof mrsWhiteLogo === 'string' && mrsWhiteLogo.startsWith('data:image/')) {
-      return mrsWhiteLogo;
+    if (typeof src === 'string' && src.startsWith('data:image/')) {
+      return src;
     }
     return await new Promise((resolve) => {
       const img = new Image();
@@ -24,7 +31,7 @@ async function loadLogoDataUrl(): Promise<string | null> {
         }
       };
       img.onerror = () => resolve(null);
-      img.src = mrsWhiteLogo;
+      img.src = src;
     });
   } catch {
     return null;
@@ -67,23 +74,26 @@ async function dispatchPdf(
   doc.save(fileName);
 }
 
-function formatOrderShareText(order: any): string {
+function formatOrderShareText(order: any, shopInfo?: any): string {
+  const shop = shopInfo?.shopName || 'Order App';
   const orderNo = order.orderNo || `Order-${order.id || ''}`;
   const cust = order.customer?.name || 'Cash Customer';
   const typeLabel = order.orderType === 'ESTIMATION' ? 'Estimation' : 'Sales';
   const total = fmtMoney(order.grandTotal);
-  return `*ORDER COPY - Mrs. White Orders*\nOrder No: *${orderNo}* (${typeLabel})\nCustomer: ${cust}\nTotal: *${total}*`;
+  return `*ORDER COPY - ${shop}*\nOrder No: *${orderNo}* (${typeLabel})\nCustomer: ${cust}\nTotal: *${total}*`;
 }
 
 function formatStockReportShareText(
   report: { summary: any; items: any[] },
   filterLabel: string,
+  shopInfo?: any,
 ): string {
+  const shop = shopInfo?.shopName || 'Order App';
   const dateTag = report.summary?.date || new Date().toISOString().split('T')[0];
   const ordersCount = report.summary?.totalOrders ?? 0;
   const totalQty = report.summary?.totalOverallQty ?? report.summary?.overallQty ?? 0;
   const totalVal = fmtMoney(report.summary?.totalAmount ?? report.summary?.totalValue ?? 0);
-  return `*STOCK REPORT - Mrs. White Orders*\nDate: *${dateTag}* (${filterLabel})\nOrders: ${ordersCount} | Overall Qty: *${totalQty}*\nTotal Value: *${totalVal}*`;
+  return `*STOCK REPORT - ${shop}*\nDate: *${dateTag}* (${filterLabel})\nOrders: ${ordersCount} | Overall Qty: *${totalQty}*\nTotal Value: *${totalVal}*`;
 }
 
 function fmtMoney(val: any): string {
@@ -99,10 +109,8 @@ async function drawDocumentHeader(
   shopInfo?: any,
 ): Promise<number> {
   const pageW = doc.internal.pageSize.getWidth();
-  const logoData = await loadLogoDataUrl();
-  const shopName = (
-    shopInfo?.shopName || 'MRS. WHITE HOME CARE CLEANING PRODUCTS PVT LTD'
-  ).toUpperCase();
+  const logoData = await loadLogoDataUrl(shopInfo);
+  const shopName = (shopInfo?.shopName || 'COMPANY ORDER MANAGEMENT').toUpperCase();
 
   let textX = 36;
   if (logoData) {
@@ -351,7 +359,7 @@ export async function downloadOrderCopyPdf(order: any, shopInfo?: any) {
 
 export async function shareOrderCopyPdf(order: any, shopInfo?: any) {
   const { doc, fileName } = await buildOrderCopyDoc(order, shopInfo);
-  await dispatchPdf(doc, fileName, 'share', formatOrderShareText(order));
+  await dispatchPdf(doc, fileName, 'share', formatOrderShareText(order, shopInfo));
 }
 
 async function buildStockReportDoc(
@@ -489,5 +497,5 @@ export async function shareStockReportPdf(
   shopInfo?: any,
 ) {
   const { doc, fileName } = await buildStockReportDoc(report, filterLabel, shopInfo);
-  await dispatchPdf(doc, fileName, 'share', formatStockReportShareText(report, filterLabel));
+  await dispatchPdf(doc, fileName, 'share', formatStockReportShareText(report, filterLabel, shopInfo));
 }

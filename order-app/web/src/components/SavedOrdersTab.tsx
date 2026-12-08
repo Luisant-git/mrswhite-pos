@@ -6,6 +6,7 @@ interface SavedOrdersTabProps {
   orders: any[];
   loading: boolean;
   shopInfo?: any;
+  currentUser?: any;
   onRefresh: () => void;
 }
 
@@ -13,27 +14,35 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
   orders,
   loading,
   shopInfo,
+  currentUser,
 }) => {
   const [filter, setFilter] = useState<'ALL' | 'SALE' | 'ESTIMATION' | 'PENDING'>('ALL');
   const [search, setSearch] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
 
+  const scopedOrders = useMemo(() => {
+    if (currentUser?.id > 0) {
+      return orders.filter((o) => Number(o.userId) === Number(currentUser.id));
+    }
+    return orders;
+  }, [orders, currentUser]);
+
   const saleCount = useMemo(
-    () => orders.filter((o) => o.orderType === 'SALE').length,
-    [orders],
+    () => scopedOrders.filter((o) => o.orderType === 'SALE').length,
+    [scopedOrders],
   );
   const estCount = useMemo(
-    () => orders.filter((o) => o.orderType === 'ESTIMATION').length,
-    [orders],
+    () => scopedOrders.filter((o) => o.orderType === 'ESTIMATION').length,
+    [scopedOrders],
   );
   const pendingCount = useMemo(
-    () => orders.filter((o) => o.status !== 'Converted').length,
-    [orders],
+    () => scopedOrders.filter((o) => o.status !== 'Converted').length,
+    [scopedOrders],
   );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return orders.filter((o) => {
+    return scopedOrders.filter((o) => {
       if (filter === 'SALE' && o.orderType !== 'SALE') return false;
       if (filter === 'ESTIMATION' && o.orderType !== 'ESTIMATION') return false;
       if (filter === 'PENDING' && o.status === 'Converted') return false;
@@ -44,7 +53,7 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
         o.paymentMode?.name?.toLowerCase().includes(q)
       );
     });
-  }, [orders, filter, search]);
+  }, [scopedOrders, filter, search]);
 
   return (
     <div className="flex flex-col h-full bg-[#F3F5F9]">
@@ -52,7 +61,7 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
       <div className="bg-white px-3 py-2.5 border-b border-slate-200 space-y-2 shrink-0">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
           {[
-            { id: 'ALL', label: `All (${orders.length})` },
+            { id: 'ALL', label: `All (${scopedOrders.length})` },
             { id: 'SALE', label: `Sales (${saleCount})` },
             { id: 'ESTIMATION', label: `Est. (${estCount})` },
             { id: 'PENDING', label: `Pending (${pendingCount})` },
@@ -61,11 +70,10 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setFilter(tab.id as any)}
-              className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
-                filter === tab.id
+              className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${filter === tab.id
                   ? 'bg-[#1B2358] text-white'
                   : 'bg-slate-100 text-slate-600'
-              }`}
+                }`}
             >
               {tab.label}
             </button>
@@ -94,7 +102,7 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
       </div>
 
       {/* Orders List */}
-      <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-2.5 pb-4">
+      <div className="flex-1 overflow-y-auto px-3 py-2.5 pb-4">
         {loading && orders.length === 0 ? (
           <div className="py-16 text-center text-sm text-slate-400 font-semibold">
             Loading synced orders...
@@ -108,7 +116,8 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
             </div>
           </div>
         ) : (
-          filtered.map((order) => {
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {filtered.map((order) => {
             const isConverted = order.status === 'Converted';
             const isEst = order.orderType === 'ESTIMATION';
             const isCredit = order.paymentMode?.name?.toLowerCase() === 'credit';
@@ -125,20 +134,18 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
                         {order.orderNo}
                       </span>
                       <span
-                        className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                          isEst
+                        className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isEst
                             ? 'bg-amber-100 text-amber-800'
                             : 'bg-emerald-100 text-emerald-800'
-                        }`}
+                          }`}
                       >
                         {isEst ? 'EST' : 'SALES'}
                       </span>
                       <span
-                        className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                          isCredit
+                        className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isCredit
                             ? 'bg-purple-100 text-purple-800'
                             : 'bg-sky-100 text-sky-800'
-                        }`}
+                          }`}
                       >
                         {order.paymentMode?.name || 'Cash'}
                       </span>
@@ -209,7 +216,8 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
                 </div>
               </div>
             );
-          })
+            })}
+          </div>
         )}
       </div>
 
