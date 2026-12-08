@@ -56,17 +56,6 @@ const MODULES = [
     ]
   },
   {
-    id: 'order_app',
-    name: 'Order Taking App (Mobile)',
-    icon: <Smartphone size={18} />,
-    permissions: [
-      { id: 'order_app_access', name: 'Order Taking App Login & Entry' },
-      { id: 'order_app_customer_create', name: 'Add New Customer in Order App' },
-      { id: 'order_app_orders', name: 'View Saved Orders Tab' },
-      { id: 'order_app_stock_report', name: 'View Today Stock Report Tab' },
-    ]
-  },
-  {
     id: 'estimation',
     name: 'Estimation',
     icon: <Shield size={18} />,
@@ -121,6 +110,17 @@ const MODULES = [
     permissions: [
       { id: 'master_users', name: 'Users & Roles' },
       { id: 'master_permissions', name: 'Menu Permissions' },
+    ]
+  },
+  {
+    id: 'order_app',
+    name: 'Order Taking App (Mobile)',
+    icon: <Smartphone size={18} />,
+    permissions: [
+      { id: 'order_app_access', name: 'Order Taking App Login & Entry' },
+      { id: 'order_app_customer_create', name: 'Add New Customer in Order App' },
+      { id: 'order_app_orders', name: 'View Saved Orders Tab' },
+      { id: 'order_app_stock_report', name: 'View Today Stock Report Tab' },
     ]
   }
 ];
