@@ -325,6 +325,7 @@ const MainLayout = () => {
               <MobileDropdownItem to="/reports/batch-pnl" icon="fa-pie-chart" title="Batch P&L Report" />
               <div className="my-1 border-t border-[#2A3F54]/30"></div>
               <MobileDropdownItem to="/reports/stock" icon="fa-cubes" title="Stock As On Date" />
+              <MobileDropdownItem to="/reports/order-stock" icon="fa-clipboard" title="Order Stock Report" />
               <MobileDropdownItem to="/reports/profit-ledger" icon="fa-bar-chart" title="Profit / Ledger" />
             </MobileNavDropdown>
           </nav>
@@ -484,6 +485,9 @@ const MainLayout = () => {
                         </>
                       )}
                       {hasPerm('reports_stock') && <DropdownItem to="/reports/stock" icon="fa-cubes" title="Stock As On Date" />}
+                      {(hasPerm('reports_stock') || hasPerm('reports_sales') || hasPerm('reports_estimations')) && (
+                        <DropdownItem to="/reports/order-stock" icon="fa-clipboard" title="Order Stock Report" />
+                      )}
                       {hasPerm('reports_profit_ledger') && <DropdownItem to="/reports/profit-ledger" icon="fa-bar-chart" title="Profit / Ledger" />}
                       {hasPerm('reports_service_sales') && (
                         <>
@@ -681,6 +685,9 @@ const MainLayout = () => {
                     {hasPerm('reports_batch_pnl') && <MobileDropdownItem to="/reports/batch-pnl" icon="fa-pie-chart" title="Batch P&L Report" />}
 
                     {hasPerm('reports_stock') && <MobileDropdownItem to="/reports/stock" icon="fa-cubes" title="Stock As On Date" />}
+                    {(hasPerm('reports_stock') || hasPerm('reports_sales') || hasPerm('reports_estimations')) && (
+                      <MobileDropdownItem to="/reports/order-stock" icon="fa-clipboard" title="Order Stock Report" onClick={closeMobileMenu} />
+                    )}
                     {hasPerm('reports_profit_ledger') && <MobileDropdownItem to="/reports/profit-ledger" icon="fa-bar-chart" title="Profit / Ledger" />}
                     {hasPerm('reports_service_sales') && (
                       <MobileDropdownItem to="/reports/service-sales" icon="fa-scissors" title="Service Sales Report" />

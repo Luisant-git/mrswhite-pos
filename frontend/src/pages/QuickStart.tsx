@@ -76,6 +76,7 @@ const menuData = [
       { name: 'Sales Report', path: '/reports/sales', icon: FileText, authKey: 'reports_sales' },
       { name: 'Sales Return Report', path: '/reports/sales-return', icon: FileText, authKey: 'reports_sales_return' },
       { name: 'Stock As On Date', path: '/reports/stock', icon: FileText, authKey: 'reports_stock' },
+      { name: 'Order Stock Report', path: '/reports/order-stock', icon: FileText, authKey: 'reports_stock' },
       { name: 'Profit / Ledger', path: '/reports/profit-ledger', icon: FileText, authKey: 'reports_profit_ledger' },
     ]
   }

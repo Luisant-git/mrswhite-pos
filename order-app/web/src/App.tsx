@@ -19,6 +19,7 @@ import {
   Receipt,
   BarChart3,
   Download,
+  Share2,
 } from 'lucide-react';
 import {
   apiRequest,
@@ -30,7 +31,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { CustomerPickerModal } from './components/CustomerPickerModal';
 import { SavedOrdersTab } from './components/SavedOrdersTab';
 import { StockReportTab } from './components/StockReportTab';
-import { downloadOrderCopyPdf } from './utils/pdf';
+import { downloadOrderCopyPdf, shareOrderCopyPdf } from './utils/pdf';
 import mrsWhiteLogo from './assets/mrswhite-logo.png';
 
 interface CartItem {
@@ -1008,13 +1009,22 @@ export default function App() {
                 </span>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => downloadOrderCopyPdf(savedSuccessOrder, settings)}
-              className="w-full py-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-[#1B2358] border border-indigo-200 font-bold text-xs flex items-center justify-center gap-1.5"
-            >
-              <Download size={14} /> Download Order Copy (PDF)
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => downloadOrderCopyPdf(savedSuccessOrder, settings)}
+                className="w-full py-2.5 px-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-[#1B2358] border border-indigo-200 font-bold text-xs whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-95"
+              >
+                <Download size={13} className="shrink-0" /> Order Copy PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => shareOrderCopyPdf(savedSuccessOrder, settings)}
+                className="w-full py-2.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-95 shadow-sm"
+              >
+                <Share2 size={13} className="shrink-0" /> Share PDF
+              </button>
+            </div>
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <button
                 type="button"

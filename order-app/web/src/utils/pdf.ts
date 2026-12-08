@@ -31,14 +31,59 @@ async function loadLogoDataUrl(): Promise<string | null> {
   }
 }
 
-function dispatchPdf(doc: jsPDF, fileName: string) {
+async function dispatchPdf(
+  doc: jsPDF,
+  fileName: string,
+  mode: 'save' | 'share' = 'save',
+  shareText = '',
+) {
   const bridge = (window as any).AndroidBridge;
+  if (mode === 'share' && bridge && typeof bridge.sharePdf === 'function') {
+    const dataUri = doc.output('datauristring');
+    bridge.sharePdf(dataUri, fileName, shareText);
+    return;
+  }
   if (bridge && typeof bridge.savePdf === 'function') {
     const dataUri = doc.output('datauristring');
     bridge.savePdf(dataUri, fileName);
     return;
   }
+  if (mode === 'share' && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      const blob = doc.output('blob');
+      const file = new File([blob], fileName, { type: 'application/pdf' });
+      if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: fileName,
+          text: shareText || undefined,
+        });
+        return;
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+    }
+  }
   doc.save(fileName);
+}
+
+function formatOrderShareText(order: any): string {
+  const orderNo = order.orderNo || `Order-${order.id || ''}`;
+  const cust = order.customer?.name || 'Cash Customer';
+  const typeLabel = order.orderType === 'ESTIMATION' ? 'Estimation' : 'Sales';
+  const total = fmtMoney(order.grandTotal);
+  return `*ORDER COPY - Mrs. White Orders*\nOrder No: *${orderNo}* (${typeLabel})\nCustomer: ${cust}\nTotal: *${total}*`;
+}
+
+function formatStockReportShareText(
+  report: { summary: any; items: any[] },
+  filterLabel: string,
+): string {
+  const dateTag = report.summary?.date || new Date().toISOString().split('T')[0];
+  const ordersCount = report.summary?.totalOrders ?? 0;
+  const totalQty = report.summary?.totalOverallQty ?? report.summary?.overallQty ?? 0;
+  const totalVal = fmtMoney(report.summary?.totalAmount ?? report.summary?.totalValue ?? 0);
+  return `*STOCK REPORT - Mrs. White Orders*\nDate: *${dateTag}* (${filterLabel})\nOrders: ${ordersCount} | Overall Qty: *${totalQty}*\nTotal Value: *${totalVal}*`;
 }
 
 function fmtMoney(val: any): string {
@@ -119,7 +164,7 @@ async function drawDocumentHeader(
   return dividerY + 14;
 }
 
-export async function downloadOrderCopyPdf(order: any, shopInfo?: any) {
+async function buildOrderCopyDoc(order: any, shopInfo?: any): Promise<{ doc: jsPDF; fileName: string }> {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
   const contentW = pageW - 72;
@@ -296,14 +341,24 @@ export async function downloadOrderCopyPdf(order: any, shopInfo?: any) {
   );
 
   const safeOrderNo = (order.orderNo || `Order-${order.id || 'Copy'}`).replace(/[^a-zA-Z0-9_-]/g, '_');
-  dispatchPdf(doc, `${safeOrderNo}.pdf`);
+  return { doc, fileName: `Order-Copy-${safeOrderNo}.pdf` };
 }
 
-export async function downloadStockReportPdf(
+export async function downloadOrderCopyPdf(order: any, shopInfo?: any) {
+  const { doc, fileName } = await buildOrderCopyDoc(order, shopInfo);
+  await dispatchPdf(doc, fileName, 'save');
+}
+
+export async function shareOrderCopyPdf(order: any, shopInfo?: any) {
+  const { doc, fileName } = await buildOrderCopyDoc(order, shopInfo);
+  await dispatchPdf(doc, fileName, 'share', formatOrderShareText(order));
+}
+
+async function buildStockReportDoc(
   report: { summary: any; items: any[] },
   filterLabel: string,
   shopInfo?: any,
-) {
+): Promise<{ doc: jsPDF; fileName: string }> {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
   const contentW = pageW - 72;
@@ -312,9 +367,25 @@ export async function downloadStockReportPdf(
     doc,
     'STOCK REPORT',
     report.summary?.date || '-',
-    `Filter: ${filterLabel}`,
+    `Order Stock Summary (${filterLabel})`,
     shopInfo,
   );
+
+  // Clear Title Strip for User Understanding
+  doc.setFillColor(238, 242, 255);
+  doc.setDrawColor(199, 210, 254);
+  doc.setLineWidth(0.75);
+  doc.roundedRect(36, y, contentW, 24, 4, 4, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(27, 35, 88);
+  doc.text(
+    'ORDER STOCK REPORT — Daily Product-Wise Ordered Stock Count',
+    pageW / 2,
+    y + 15.5,
+    { align: 'center' },
+  );
+  y += 32;
 
   // 4 Neat Summary KPI Boxes
   const kpis = [
@@ -400,5 +471,23 @@ export async function downloadStockReportPdf(
   doc.text('Generated from MW Orders App', pageW / 2, pageH - 26, { align: 'center' });
 
   const dateTag = (report.summary?.date || new Date().toISOString().split('T')[0]).replace(/[^0-9-]/g, '');
-  dispatchPdf(doc, `Order-Stock-Report-${dateTag}.pdf`);
+  return { doc, fileName: `Stock-Report-${dateTag}.pdf` };
+}
+
+export async function downloadStockReportPdf(
+  report: { summary: any; items: any[] },
+  filterLabel: string,
+  shopInfo?: any,
+) {
+  const { doc, fileName } = await buildStockReportDoc(report, filterLabel, shopInfo);
+  await dispatchPdf(doc, fileName, 'save');
+}
+
+export async function shareStockReportPdf(
+  report: { summary: any; items: any[] },
+  filterLabel: string,
+  shopInfo?: any,
+) {
+  const { doc, fileName } = await buildStockReportDoc(report, filterLabel, shopInfo);
+  await dispatchPdf(doc, fileName, 'share', formatStockReportShareText(report, filterLabel));
 }

@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { Package, X, CheckCircle2, Clock, Download, Search, Eye } from 'lucide-react';
-import { downloadOrderCopyPdf } from '../utils/pdf';
+import { Package, X, CheckCircle2, Clock, Download, Share2, Search } from 'lucide-react';
+import { downloadOrderCopyPdf, shareOrderCopyPdf } from '../utils/pdf';
 
 interface SavedOrdersTabProps {
   orders: any[];
@@ -181,26 +181,31 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
 
                 {/* Action Row */}
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedOrder(order);
-                    }}
-                    className="px-2.5 py-1.5 rounded-xl bg-slate-50 text-slate-600 border border-slate-200 text-[11px] font-bold flex items-center gap-1 min-h-[34px]"
-                  >
-                    <Eye size={13} /> View Items
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      downloadOrderCopyPdf(order, shopInfo);
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-[#1B2358] border border-indigo-200 text-[11px] font-bold flex items-center gap-1.5 active:scale-95 min-h-[34px]"
-                  >
-                    <Download size={13} /> Order Copy PDF
-                  </button>
+                  <span className="text-[11px] font-medium text-slate-400 truncate">
+                    Tap card for details
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        downloadOrderCopyPdf(order, shopInfo);
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-[#1B2358] border border-indigo-200 text-[11px] font-bold whitespace-nowrap flex items-center gap-1.5 active:scale-95 min-h-[34px]"
+                    >
+                      <Download size={13} className="shrink-0" /> Order Copy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        shareOrderCopyPdf(order, shopInfo);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold whitespace-nowrap flex items-center gap-1.5 active:scale-95 min-h-[34px] shadow-sm"
+                    >
+                      <Share2 size={13} className="shrink-0" /> Share
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -277,13 +282,22 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => downloadOrderCopyPdf(selectedOrder, shopInfo)}
-                className="w-full bg-[#1B2358] hover:bg-[#242F75] active:scale-[0.99] text-white py-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 shadow"
-              >
-                <Download size={15} /> Download Order Copy (PDF)
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => downloadOrderCopyPdf(selectedOrder, shopInfo)}
+                  className="w-full bg-[#1B2358] hover:bg-[#242F75] active:scale-[0.98] text-white py-3 px-2 rounded-2xl font-bold text-xs whitespace-nowrap flex items-center justify-center gap-1.5 shadow"
+                >
+                  <Download size={14} className="shrink-0" /> Order Copy PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => shareOrderCopyPdf(selectedOrder, shopInfo)}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white py-3 px-2 rounded-2xl font-bold text-xs whitespace-nowrap flex items-center justify-center gap-1.5 shadow"
+                >
+                  <Share2 size={14} className="shrink-0" /> Share PDF
+                </button>
+              </div>
             </div>
           </div>
         </div>

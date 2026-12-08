@@ -62,6 +62,7 @@ import PurchaseReport from '../pages/reports/PurchaseReport';
 import PurchaseReturnReport from '../pages/reports/PurchaseReturnReport';
 import EstimationReport from '../pages/reports/EstimationReport';
 import StockReport from '../pages/reports/StockReport';
+import OrderStockReport from '../pages/reports/OrderStockReport';
 import StockLedgerReport from '../pages/reports/StockLedgerReport';
 import ExpenseReport from '../pages/reports/ExpenseReport';
 import ProfitLossReport from '../pages/reports/ProfitLossReport';
@@ -150,6 +151,7 @@ const AppRoutes = () => {
         <Route element={<ProtectedRoute requiredPerms="reports_purchase" />}><Route path="/reports/purchase" element={<PurchaseReport />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="reports_purchase_return" />}><Route path="/reports/purchase-return" element={<PurchaseReturnReport />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="reports_stock" />}><Route path="/reports/stock" element={<StockReport />} /></Route>
+        <Route element={<ProtectedRoute requiredPerms={['reports_stock', 'reports_estimations', 'reports_sales']} />}><Route path="/reports/order-stock" element={<OrderStockReport />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="reports_profit_ledger" />}><Route path="/reports/profit-ledger" element={<ProfitLossReport />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="reports_profit_ledger" />}><Route path="/reports/expenses" element={<ExpenseReport />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="reports_stock" />}><Route path="/reports/stock-ledger" element={<StockLedgerReport />} /></Route>

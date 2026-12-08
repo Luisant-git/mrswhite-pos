@@ -1,6 +1,7 @@
 package com.mrswhite.orders;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Color;
@@ -57,6 +58,22 @@ public class MainActivity extends Activity {
         webView.loadUrl("file:///android_asset/www/index.html");
     }
 
+    private byte[] decodePdfBase64(String base64Data) {
+        String cleanBase64 = base64Data == null ? "" : base64Data;
+        if (cleanBase64.contains(",")) {
+            cleanBase64 = cleanBase64.substring(cleanBase64.indexOf(",") + 1);
+        }
+        return Base64.decode(cleanBase64, Base64.DEFAULT);
+    }
+
+    private String sanitizeFileName(String fileName) {
+        if (fileName == null || fileName.trim().isEmpty()) {
+            return "OrderCopy.pdf";
+        }
+        String safe = fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
+        return safe.toLowerCase().endsWith(".pdf") ? safe : safe + ".pdf";
+    }
+
     private class PdfBridge {
         @JavascriptInterface
         public boolean isAndroid() {
@@ -66,14 +83,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void savePdf(String base64Data, String fileName) {
             try {
-                String cleanBase64 = base64Data;
-                if (cleanBase64.contains(",")) {
-                    cleanBase64 = cleanBase64.substring(cleanBase64.indexOf(",") + 1);
-                }
-                byte[] pdfBytes = Base64.decode(cleanBase64, Base64.DEFAULT);
-                String safeName = (fileName == null || fileName.trim().isEmpty())
-                        ? "OrderCopy.pdf"
-                        : fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
+                byte[] pdfBytes = decodePdfBase64(base64Data);
+                String safeName = sanitizeFileName(fileName);
 
                 Uri savedUri = null;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -92,16 +103,14 @@ public class MainActivity extends Activity {
                         }
                     }
                 } else {
-                    File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-                    if (dir != null && !dir.exists()) {
-                        dir.mkdirs();
-                    }
-                    File outFile = new File(dir, safeName);
+                    File shareDir = new File(getCacheDir(), "shared");
+                    if (!shareDir.exists()) shareDir.mkdirs();
+                    File outFile = new File(shareDir, safeName);
                     try (FileOutputStream fos = new FileOutputStream(outFile)) {
                         fos.write(pdfBytes);
                         fos.flush();
                     }
-                    savedUri = Uri.fromFile(outFile);
+                    savedUri = Uri.parse("content://" + PdfShareProvider.AUTHORITY + "/" + Uri.encode(safeName));
                 }
 
                 final Uri openUri = savedUri;
@@ -122,6 +131,51 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 runOnUiThread(() ->
                         Toast.makeText(MainActivity.this, "PDF save failed: " + e.getMessage(), Toast.LENGTH_LONG).show()
+                );
+            }
+        }
+
+        @JavascriptInterface
+        public void sharePdf(String base64Data, String fileName, String shareText) {
+            try {
+                byte[] pdfBytes = decodePdfBase64(base64Data);
+                String safeName = sanitizeFileName(fileName);
+
+                File shareDir = new File(getCacheDir(), "shared");
+                if (!shareDir.exists()) {
+                    shareDir.mkdirs();
+                }
+                File outFile = new File(shareDir, safeName);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(pdfBytes);
+                    fos.flush();
+                }
+
+                Uri contentUri = Uri.parse("content://" + PdfShareProvider.AUTHORITY + "/" + Uri.encode(safeName));
+                String textBody = (shareText == null || shareText.trim().isEmpty()) ? safeName : shareText;
+
+                runOnUiThread(() -> {
+                    try {
+                        Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                        shareIntent.setType("application/pdf");
+                        shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                        shareIntent.putExtra(Intent.EXTRA_SUBJECT, safeName);
+                        shareIntent.putExtra(Intent.EXTRA_TEXT, textBody);
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
+                            shareIntent.setClipData(ClipData.newRawUri(safeName, contentUri));
+                        }
+                        shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+                        Intent chooser = Intent.createChooser(shareIntent, "Share PDF via");
+                        chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(chooser);
+                    } catch (Exception ex) {
+                        Toast.makeText(MainActivity.this, "Unable to open share sheet: " + ex.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() ->
+                        Toast.makeText(MainActivity.this, "Share failed: " + e.getMessage(), Toast.LENGTH_LONG).show()
                 );
             }
         }

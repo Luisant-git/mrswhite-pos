@@ -345,17 +345,37 @@ export class OrdersService {
     });
   }
 
-  async getStockSummaryReport(query?: { date?: string; orderType?: string; status?: string }) {
-    const targetDate = query?.date ? new Date(query.date) : new Date();
-    const validDate = isNaN(targetDate.getTime()) ? new Date() : targetDate;
-    const ymd = validDate.toISOString().split('T')[0];
-    const startOfDay = new Date(`${ymd}T00:00:00.000Z`);
-    const endOfDay = new Date(`${ymd}T23:59:59.999Z`);
-
+  async getStockSummaryReport(query?: {
+    date?: string;
+    fromDate?: string;
+    toDate?: string;
+    all?: string;
+    orderType?: string;
+    status?: string;
+  }) {
     const where: any = {
       status: { not: 'Cancelled' },
-      date: { gte: startOfDay, lte: endOfDay },
     };
+
+    let ymd = '';
+    if (query?.fromDate || query?.toDate) {
+      where.date = {};
+      if (query.fromDate) {
+        where.date.gte = new Date(`${query.fromDate}T00:00:00.000Z`);
+      }
+      if (query.toDate) {
+        where.date.lte = new Date(`${query.toDate}T23:59:59.999Z`);
+      }
+      ymd = query.fromDate || query.toDate || '';
+    } else if (query?.all !== 'true') {
+      const targetDate = query?.date ? new Date(query.date) : new Date();
+      const validDate = isNaN(targetDate.getTime()) ? new Date() : targetDate;
+      ymd = validDate.toISOString().split('T')[0];
+      where.date = {
+        gte: new Date(`${ymd}T00:00:00.000Z`),
+        lte: new Date(`${ymd}T23:59:59.999Z`),
+      };
+    }
 
     if (query?.orderType && (query.orderType === 'SALE' || query.orderType === 'ESTIMATION')) {
       where.orderType = query.orderType;

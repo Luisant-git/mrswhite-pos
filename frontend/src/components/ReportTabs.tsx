@@ -9,7 +9,8 @@ import {
   Truck,
   Package,
   DollarSign,
-  Scissors
+  Scissors,
+  ClipboardList
 } from 'lucide-react';
 
 const ReportTabs = () => {
@@ -24,6 +25,7 @@ const ReportTabs = () => {
     { name: 'Customer Receipts & Dues', path: '/reports/customer-receipts', icon: <Users size={14} /> },
     { name: 'Supplier Payments & Payables', path: '/reports/supplier-payments', icon: <Truck size={14} /> },
     { name: 'Stock as on Date', path: '/reports/stock', icon: <Box size={14} /> },
+    { name: 'Order Stock Report', path: '/reports/order-stock', icon: <ClipboardList size={14} /> },
     { name: 'Profit & Ledger', path: '/reports/profit-ledger', icon: <PieChart size={14} /> },
     { name: 'Expenses Report', path: '/reports/expenses', icon: <DollarSign size={14} /> },
     { name: 'Estimation Report', path: '/reports/estimations', icon: <FileText size={14} /> },

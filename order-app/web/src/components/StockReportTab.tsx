@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Calendar, RefreshCw, Download, Package, Search, X } from 'lucide-react';
+import { Calendar, RefreshCw, Download, Share2, Package, Search, X } from 'lucide-react';
 import { apiRequest } from '../api';
-import { downloadStockReportPdf } from '../utils/pdf';
+import { downloadStockReportPdf, shareStockReportPdf } from '../utils/pdf';
 
 interface StockReportTabProps {
   orders?: any[];
@@ -131,33 +131,41 @@ export const StockReportTab: React.FC<StockReportTabProps> = ({
     <div className="flex flex-col h-full bg-[#F3F5F9]">
       {/* Top Filters */}
       <div className="bg-white px-3.5 py-3 border-b border-slate-200 space-y-2.5 shrink-0">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
-            <Calendar size={14} className="text-[#1B2358]" />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 min-w-0">
+            <Calendar size={14} className="text-[#1B2358] shrink-0" />
             <input
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="bg-transparent text-xs font-bold text-slate-900 focus:outline-none"
+              className="bg-transparent text-xs font-bold text-slate-900 focus:outline-none min-w-0"
             />
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={fetchReport}
-              className="p-2 rounded-xl bg-slate-100 text-slate-700 active:scale-95"
+              className="min-w-[34px] min-h-[34px] p-2 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center active:scale-95"
               title="Refresh Report"
             >
-              <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             </button>
             <button
               type="button"
               disabled={report.items.length === 0}
               onClick={() => downloadStockReportPdf(report, orderType, shopInfo)}
-              className="px-3 py-2 rounded-xl bg-[#1B2358] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 active:scale-95"
+              className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 disabled:opacity-50 text-[#1B2358] border border-indigo-200 text-[11px] font-bold whitespace-nowrap flex items-center gap-1 active:scale-95"
             >
-              <Download size={14} /> PDF
+              <Download size={13} className="shrink-0" /> Stock PDF
+            </button>
+            <button
+              type="button"
+              disabled={report.items.length === 0}
+              onClick={() => shareStockReportPdf(report, orderType, shopInfo)}
+              className="min-h-[34px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold whitespace-nowrap flex items-center gap-1 active:scale-95 shadow-sm"
+            >
+              <Share2 size={13} className="shrink-0" /> Share
             </button>
           </div>
         </div>
@@ -208,21 +216,21 @@ export const StockReportTab: React.FC<StockReportTabProps> = ({
 
       {/* KPI Strip */}
       <div className="grid grid-cols-3 gap-2 px-3.5 pt-3 shrink-0">
-        <div className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center">
-          <div className="text-[10px] font-bold text-slate-400 uppercase">Orders</div>
-          <div className="text-base font-black text-[#1B2358]">
+        <div className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center min-w-0">
+          <div className="text-[10px] font-bold text-slate-400 uppercase truncate">Orders</div>
+          <div className="text-base font-black text-[#1B2358] tabular-nums truncate">
             {report.summary?.totalOrders || 0}
           </div>
         </div>
-        <div className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center">
-          <div className="text-[10px] font-bold text-slate-400 uppercase">Overall Qty</div>
-          <div className="text-base font-black text-emerald-600">
+        <div className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center min-w-0">
+          <div className="text-[10px] font-bold text-slate-400 uppercase truncate">Overall Qty</div>
+          <div className="text-base font-black text-emerald-600 tabular-nums truncate">
             {report.summary?.totalOverallQty || 0}
           </div>
         </div>
-        <div className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center">
-          <div className="text-[10px] font-bold text-slate-400 uppercase">Total Value</div>
-          <div className="text-sm font-black text-slate-900">
+        <div className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center min-w-0">
+          <div className="text-[10px] font-bold text-slate-400 uppercase truncate">Total Value</div>
+          <div className="text-sm font-black text-slate-900 tabular-nums truncate">
             ₹ {Number(report.summary?.totalAmount || 0).toFixed(0)}
           </div>
         </div>
