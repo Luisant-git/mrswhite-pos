@@ -17,6 +17,8 @@ import {
   CreditCard,
   FileText,
   Receipt,
+  BarChart3,
+  Download,
 } from 'lucide-react';
 import {
   apiRequest,
@@ -27,6 +29,8 @@ import {
 import { LoginScreen } from './components/LoginScreen';
 import { CustomerPickerModal } from './components/CustomerPickerModal';
 import { SavedOrdersTab } from './components/SavedOrdersTab';
+import { StockReportTab } from './components/StockReportTab';
+import { downloadOrderCopyPdf } from './utils/pdf';
 import mrsWhiteLogo from './assets/mrswhite-logo.png';
 
 interface CartItem {
@@ -43,7 +47,7 @@ interface CartItem {
 
 export default function App() {
   const [user, setUser] = useState<any>(() => (getToken() ? getSavedUser() : null));
-  const [activeTab, setActiveTab] = useState<'entry' | 'orders'>('entry');
+  const [activeTab, setActiveTab] = useState<'entry' | 'orders' | 'report'>('entry');
 
   // Master data
   const [customers, setCustomers] = useState<any[]>([]);
@@ -401,6 +405,7 @@ export default function App() {
       setCart([]);
       setNotes('');
       loadOrders();
+      loadMasters();
     } catch (err: any) {
       if (err?.message === 'SESSION_EXPIRED') {
         handleSessionExpired();
@@ -417,7 +422,7 @@ export default function App() {
   }
 
   return (
-    <div className="h-full flex flex-col bg-[#F3F5F9] overflow-hidden">
+    <div className="h-[100dvh] w-full max-w-md mx-auto sm:shadow-2xl sm:border-x sm:border-slate-200 flex flex-col bg-[#F3F5F9] overflow-hidden">
       {/* Top App Bar */}
       <header className="bg-gradient-to-r from-[#1B2358] to-[#26327C] text-white px-4 py-2.5 flex items-center justify-between shadow-md shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -588,7 +593,7 @@ export default function App() {
           </div>
 
           {/* Product List */}
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 pb-40">
+          <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-2 pb-4">
             {loadingMasters && products.length === 0 ? (
               <div className="py-14 text-center text-sm text-slate-400 font-semibold">
                 Loading products...
@@ -705,19 +710,19 @@ export default function App() {
             )}
           </div>
 
-          {/* Floating Checkout Bar */}
+          {/* Docked Checkout Bar */}
           {cart.length > 0 && (
-            <div className="absolute bottom-16 left-3 right-3 z-20">
-              <div className="bg-gradient-to-r from-[#1B2358] to-[#26327C] text-white rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="relative bg-white text-[#1B2358] w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
-                    <ShoppingCart size={20} />
+            <div className="shrink-0 px-3 py-2 bg-[#F3F5F9] border-t border-slate-200/80 z-20">
+              <div className="bg-gradient-to-r from-[#1B2358] to-[#26327C] text-white rounded-2xl px-3.5 py-2.5 shadow-lg flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="relative bg-white text-[#1B2358] w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
+                    <ShoppingCart size={18} />
                     <span className="absolute -top-1.5 -right-1.5 bg-rose-500 text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center">
                       {cart.length}
                     </span>
                   </div>
                   <div className="min-w-0">
-                    <div className="text-base font-black leading-tight">
+                    <div className="text-sm sm:text-base font-black leading-tight tabular-nums">
                       ₹ {summary.grandTotal.toFixed(2)}
                     </div>
                     <div className="text-[11px] text-indigo-200 truncate">
@@ -732,7 +737,7 @@ export default function App() {
                     setSubmitError('');
                     setShowReviewSheet(true);
                   }}
-                  className="bg-white/15 hover:bg-white/25 active:scale-95 text-white px-4 py-2.5 rounded-xl font-extrabold text-xs flex items-center gap-1 shrink-0"
+                  className="bg-white/15 hover:bg-white/25 active:scale-95 text-white px-3.5 py-2 rounded-xl font-extrabold text-xs flex items-center gap-1 shrink-0 min-h-[38px]"
                 >
                   Save Order <ChevronRight size={15} />
                 </button>
@@ -740,18 +745,27 @@ export default function App() {
             </div>
           )}
         </div>
-      ) : (
+      ) : activeTab === 'orders' ? (
         <div className="flex-1 overflow-hidden">
           <SavedOrdersTab
             orders={savedOrders}
             loading={loadingOrders}
+            shopInfo={settings}
             onRefresh={loadOrders}
+          />
+        </div>
+      ) : (
+        <div className="flex-1 overflow-hidden">
+          <StockReportTab
+            orders={savedOrders}
+            shopInfo={settings}
+            onSessionExpired={handleSessionExpired}
           />
         </div>
       )}
 
       {/* Bottom Tab Bar */}
-      <nav className="bg-white border-t border-slate-200 grid grid-cols-2 shrink-0 pb-safe z-30">
+      <nav className="bg-white border-t border-slate-200 grid grid-cols-3 shrink-0 pb-safe z-30">
         <button
           type="button"
           onClick={() => setActiveTab('entry')}
@@ -773,7 +787,17 @@ export default function App() {
           }`}
         >
           <ClipboardList size={20} />
-          <span>Saved Orders ({savedOrders.length})</span>
+          <span>Orders ({savedOrders.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('report')}
+          className={`py-2.5 flex flex-col items-center gap-1 text-[11px] font-bold ${
+            activeTab === 'report' ? 'text-[#1B2358]' : 'text-slate-400'
+          }`}
+        >
+          <BarChart3 size={20} />
+          <span>Today Report</span>
         </button>
       </nav>
 
@@ -984,6 +1008,13 @@ export default function App() {
                 </span>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={() => downloadOrderCopyPdf(savedSuccessOrder, settings)}
+              className="w-full py-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-[#1B2358] border border-indigo-200 font-bold text-xs flex items-center justify-center gap-1.5"
+            >
+              <Download size={14} /> Download Order Copy (PDF)
+            </button>
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <button
                 type="button"

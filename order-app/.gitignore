@@ -6,5 +6,7 @@ android/local.properties
 web/.env
 .env
 *.iml
+*.jks
+*.keystore
 .DS_Store
 

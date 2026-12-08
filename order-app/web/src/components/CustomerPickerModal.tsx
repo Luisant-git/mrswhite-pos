@@ -35,7 +35,7 @@ export const CustomerPickerModal: React.FC<CustomerPickerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex flex-col justify-end sm:justify-center">
-      <div className="bg-white w-full sm:max-w-lg sm:mx-auto rounded-t-3xl sm:rounded-3xl h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+      <div className="bg-white w-full max-w-md mx-auto rounded-t-3xl sm:rounded-3xl h-[90dvh] flex flex-col overflow-hidden shadow-2xl pb-safe">
         {/* Header */}
         <div className="bg-[#1B2358] text-white px-5 py-4 flex items-center justify-between shrink-0">
           <div>
