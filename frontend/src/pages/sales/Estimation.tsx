@@ -464,6 +464,7 @@ const Estimation = () => {
 
     const payload = {
       estimationNo: data.estimationNo && data.estimationNo !== 'Generating...' ? data.estimationNo : undefined,
+      sourceOrderId: orderId && !editId ? Number(orderId) : undefined,
       date: data.date,
       customerId: Number(data.customerId) || 0,
       paymentModeId: Number(data.paymentModeId) || 0,

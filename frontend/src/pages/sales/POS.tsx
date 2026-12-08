@@ -688,6 +688,7 @@ const POS = () => {
 
     const payload = {
       ...data,
+      sourceOrderId: orderId && !editId ? Number(orderId) : undefined,
       customerId: Number(data.customerId),
       paymentModeId: Number(data.paymentModeId),
       subtotal: Number(data.grossAmount),

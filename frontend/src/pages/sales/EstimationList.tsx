@@ -74,6 +74,7 @@ const EstimationList = () => {
     onSuccess: () => {
       toast.success('Order deleted successfully');
       queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
     },
     onError: () => toast.error('Failed to delete order'),
   });
