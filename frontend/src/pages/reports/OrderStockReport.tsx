@@ -49,11 +49,13 @@ function aggregateOrdersLocally(
   toDate: string,
   orderType: string,
   statusFilter: string,
+  userIdFilter: string,
 ): { summary: OrderStockSummary; items: OrderStockItem[] } {
   const filteredOrders = orders.filter((o) => {
     if (!o || o.status === 'Cancelled') return false;
     if (orderType !== 'ALL' && o.orderType !== orderType) return false;
     if (statusFilter !== 'ALL' && o.status !== statusFilter) return false;
+    if (userIdFilter !== 'ALL' && String(o.userId) !== String(userIdFilter)) return false;
 
     const rawDate = o.date || o.createdAt;
     if ((fromDate || toDate) && rawDate) {
@@ -129,7 +131,20 @@ const OrderStockReport: React.FC = () => {
   const [toDate, setToDate] = useState(today);
   const [orderType, setOrderType] = useState<'ALL' | 'SALE' | 'ESTIMATION'>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'Pending' | 'Converted'>('ALL');
+  const [selectedUserId, setSelectedUserId] = useState<string>('ALL');
   const [quickSearch, setQuickSearch] = useState('');
+
+  const { data: usersList = [] } = useQuery({
+    queryKey: ['usersList'],
+    queryFn: async () => {
+      try {
+        const { data } = await api.get('/users');
+        return Array.isArray(data) ? data : [];
+      } catch {
+        return [];
+      }
+    },
+  });
   const [entriesPerPage, setEntriesPerPage] = useState(25);
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -195,7 +210,7 @@ const OrderStockReport: React.FC = () => {
     isFetching,
     refetch,
   } = useQuery({
-    queryKey: ['orderStockReport', fromDate, toDate, orderType, statusFilter],
+    queryKey: ['orderStockReport', fromDate, toDate, orderType, statusFilter, selectedUserId],
     queryFn: async () => {
       try {
         const { data } = await api.get('/orders/report/stock-summary', {
@@ -205,6 +220,7 @@ const OrderStockReport: React.FC = () => {
             all: !fromDate && !toDate ? 'true' : undefined,
             orderType: orderType !== 'ALL' ? orderType : undefined,
             status: statusFilter !== 'ALL' ? statusFilter : undefined,
+            userId: selectedUserId !== 'ALL' ? selectedUserId : undefined,
           },
         });
         if (data && Array.isArray(data.items)) {
@@ -224,6 +240,7 @@ const OrderStockReport: React.FC = () => {
         toDate,
         orderType,
         statusFilter,
+        selectedUserId,
       );
     },
   });
@@ -263,6 +280,7 @@ const OrderStockReport: React.FC = () => {
     toDate === today &&
     orderType === 'ALL' &&
     statusFilter === 'ALL' &&
+    selectedUserId === 'ALL' &&
     !quickSearch;
 
   const handleReset = () => {
@@ -270,9 +288,17 @@ const OrderStockReport: React.FC = () => {
     setToDate(today);
     setOrderType('ALL');
     setStatusFilter('ALL');
+    setSelectedUserId('ALL');
     setQuickSearch('');
     setCurrentPage(1);
   };
+
+  const selectedVehicleLabel = useMemo(() => {
+    if (selectedUserId === 'ALL') return 'All Users';
+    const u = usersList.find((x: any) => String(x.id) === String(selectedUserId));
+    if (!u) return 'Selected User';
+    return u.name || u.username;
+  }, [selectedUserId, usersList]);
 
   const dateRangeLabel =
     fromDate && toDate
@@ -314,7 +340,7 @@ const OrderStockReport: React.FC = () => {
 
     exportToExcel(rows, `Order_Stock_Report_${dateRangeLabel.replace(/\s+/g, '_')}`, {
       shopName: settings?.shopName || 'MY SHOP',
-      title: `Order Stock Report (${dateRangeLabel} | ${orderType})`,
+      title: `Order Stock Report (${dateRangeLabel} | ${orderType} | ${selectedVehicleLabel})`,
       totalCount: filteredItems.length,
     });
   };
@@ -362,7 +388,7 @@ const OrderStockReport: React.FC = () => {
       cols,
       pdfRows,
       `Order_Stock_Report_${dateRangeLabel.replace(/\s+/g, '_')}`,
-      `Order Stock Report (${dateRangeLabel} | ${orderType})`,
+      `Order Stock Report (${dateRangeLabel} | ${orderType} | ${selectedVehicleLabel})`,
       settings?.shopName,
       `${filteredItems.length} Products / ${totals.overall} Overall Qty`,
     );
@@ -410,7 +436,7 @@ const OrderStockReport: React.FC = () => {
           </button>
         </div>
 
-        {/* Mobile Quick Presets + Search */}
+        {/* Mobile Quick Presets + User Filter Pills + Search */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 custom-scrollbar">
           {(
             [
@@ -435,6 +461,42 @@ const OrderStockReport: React.FC = () => {
             </button>
           ))}
         </div>
+
+        {usersList.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 custom-scrollbar">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedUserId('ALL');
+                setCurrentPage(1);
+              }}
+              className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
+                selectedUserId === 'ALL'
+                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                  : 'bg-white text-slate-700 border-[#CBD5E1]'
+              }`}
+            >
+              All Users
+            </button>
+            {usersList.map((u: any) => (
+              <button
+                key={u.id}
+                type="button"
+                onClick={() => {
+                  setSelectedUserId(String(u.id));
+                  setCurrentPage(1);
+                }}
+                className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
+                  String(selectedUserId) === String(u.id)
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white text-slate-700 border-[#CBD5E1]'
+                }`}
+              >
+                {u.name || u.username}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="relative">
           <Search size={14} className="text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -490,7 +552,7 @@ const OrderStockReport: React.FC = () => {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end mb-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 items-end mb-3">
           <div>
             <label className="flex items-center gap-1 text-[12px] text-black font-bold mb-1">
               <Calendar size={13} /> From Date
@@ -554,6 +616,27 @@ const OrderStockReport: React.FC = () => {
               <option value="ALL">All (Excl. Cancelled)</option>
               <option value="Pending">Pending Only</option>
               <option value="Converted">Converted Only</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="flex items-center gap-1 text-[12px] text-black font-bold mb-1">
+              Order User
+            </label>
+            <select
+              value={selectedUserId}
+              onChange={(e) => {
+                setSelectedUserId(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full px-3 py-1.5 border border-[#CBD5E1] rounded outline-none text-[13px] text-black font-bold bg-white focus:border-[#3B82F6]"
+            >
+              <option value="ALL">All Users</option>
+              {usersList.map((u: any) => (
+                <option key={u.id} value={u.id}>
+                  {u.name || u.username}
+                </option>
+              ))}
             </select>
           </div>
 

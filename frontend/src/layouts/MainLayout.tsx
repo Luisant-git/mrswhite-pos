@@ -454,7 +454,7 @@ const MainLayout = () => {
                     </NavDropdown>
                   )}
 
-                  {hasAnyPerm(['reports_sales', 'reports_sales_return', 'reports_estimations', 'reports_purchase', 'reports_purchase_return', 'reports_rm_purchase', 'reports_production', 'reports_batch_pnl', 'reports_stock', 'reports_profit_ledger', 'reports_service_sales', 'reports_customer_receipts', 'reports_supplier_payments']) && (
+                  {hasAnyPerm(['reports_sales', 'reports_sales_return', 'reports_estimations', 'reports_purchase', 'reports_purchase_return', 'reports_rm_purchase', 'reports_production', 'reports_batch_pnl', 'reports_stock', 'reports_order_stock', 'reports_profit_ledger', 'reports_service_sales', 'reports_customer_receipts', 'reports_supplier_payments']) && (
                     <NavDropdown title="Reports" icon="fa-pie-chart" isActive={isReportsActive} rightAligned compact={showBackButton} isCrowded={isCrowded} widthClass="w-max min-w-[340px]">
                       {(hasPerm('reports_purchase') || hasPerm('reports_purchase_return') || hasPerm('reports_sales') || hasPerm('reports_sales_return') || hasPerm('reports_estimations') || hasPerm('reports_customer_receipts') || hasPerm('reports_supplier_payments')) && (
                         <div className="px-4 py-1.5 text-[11px] font-bold text-gray-400 uppercase tracking-wider">Purchase & Sales</div>
@@ -478,14 +478,14 @@ const MainLayout = () => {
                       {hasPerm('reports_production') && <DropdownItem to="/reports/production" icon="fa-industry" title="Production Report" />}
                       {hasPerm('reports_batch_pnl') && <DropdownItem to="/reports/batch-pnl" icon="fa-pie-chart" title="Batch P&L Report" />}
 
-                      {(hasPerm('reports_stock') || hasPerm('reports_profit_ledger')) && (
+                      {(hasPerm('reports_stock') || hasPerm('reports_order_stock') || hasPerm('reports_profit_ledger')) && (
                         <>
                           <div className="h-px bg-gray-100 my-1 mx-4"></div>
                           <div className="px-4 py-1.5 text-[11px] font-bold text-gray-400 uppercase tracking-wider">Financial</div>
                         </>
                       )}
                       {hasPerm('reports_stock') && <DropdownItem to="/reports/stock" icon="fa-cubes" title="Stock As On Date" />}
-                      {(hasPerm('reports_stock') || hasPerm('reports_sales') || hasPerm('reports_estimations')) && (
+                      {(hasPerm('reports_order_stock') || hasPerm('reports_stock') || hasPerm('reports_sales') || hasPerm('reports_estimations')) && (
                         <DropdownItem to="/reports/order-stock" icon="fa-clipboard" title="Order Stock Report" />
                       )}
                       {hasPerm('reports_profit_ledger') && <DropdownItem to="/reports/profit-ledger" icon="fa-bar-chart" title="Profit / Ledger" />}
@@ -669,7 +669,7 @@ const MainLayout = () => {
                   </MobileNavDropdown>
                 )}
 
-                {hasAnyPerm(['reports_sales', 'reports_sales_return', 'reports_estimations', 'reports_purchase', 'reports_purchase_return', 'reports_rm_purchase', 'reports_production', 'reports_batch_pnl', 'reports_stock', 'reports_profit_ledger', 'reports_customer_receipts', 'reports_supplier_payments']) && (
+                {hasAnyPerm(['reports_sales', 'reports_sales_return', 'reports_estimations', 'reports_purchase', 'reports_purchase_return', 'reports_rm_purchase', 'reports_production', 'reports_batch_pnl', 'reports_stock', 'reports_order_stock', 'reports_profit_ledger', 'reports_customer_receipts', 'reports_supplier_payments']) && (
                   <MobileNavDropdown title="Reports" icon="fa-pie-chart" isActive={isReportsActive}>
                     {hasPerm('reports_sales') && <MobileDropdownItem to="/reports/sales" icon="fa-line-chart" title="Sales Report" onClick={closeMobileMenu} />}
                     {hasPerm('reports_sales_return') && <MobileDropdownItem to="/reports/sales-return" icon="fa-mail-reply" title="Sales Return Report" isDanger onClick={closeMobileMenu} />}
@@ -685,7 +685,7 @@ const MainLayout = () => {
                     {hasPerm('reports_batch_pnl') && <MobileDropdownItem to="/reports/batch-pnl" icon="fa-pie-chart" title="Batch P&L Report" />}
 
                     {hasPerm('reports_stock') && <MobileDropdownItem to="/reports/stock" icon="fa-cubes" title="Stock As On Date" />}
-                    {(hasPerm('reports_stock') || hasPerm('reports_sales') || hasPerm('reports_estimations')) && (
+                    {(hasPerm('reports_order_stock') || hasPerm('reports_stock') || hasPerm('reports_sales') || hasPerm('reports_estimations')) && (
                       <MobileDropdownItem to="/reports/order-stock" icon="fa-clipboard" title="Order Stock Report" onClick={closeMobileMenu} />
                     )}
                     {hasPerm('reports_profit_ledger') && <MobileDropdownItem to="/reports/profit-ledger" icon="fa-bar-chart" title="Profit / Ledger" />}

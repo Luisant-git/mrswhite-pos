@@ -11,12 +11,13 @@ datasource db {
 // ------------------------------------------------------
 
 model User {
-  id       Int    @id @default(autoincrement())
-  username String @unique
-  password String
-  name     String
-  roleId   Int
-  role     Role   @relation(fields: [roleId], references: [id])
+  id        Int     @id @default(autoincrement())
+  username  String  @unique
+  password  String
+  name      String
+  vehicleNo String? // Optional assigned vehicle / van / route tag
+  roleId    Int
+  role      Role    @relation(fields: [roleId], references: [id])
 
   sales            Sale[]
   salesReturns     SalesReturn[]
@@ -809,8 +810,9 @@ model Order {
   customerId Int
   customer   Customer @relation(fields: [customerId], references: [id])
 
-  userId Int
-  user   User @relation(fields: [userId], references: [id])
+  userId    Int
+  user      User    @relation(fields: [userId], references: [id])
+  vehicleNo String? // Optional vehicle / van / route tag at time of order
 
   paymentModeId Int?         @default(1)
   paymentMode   PaymentMode? @relation(fields: [paymentModeId], references: [id])

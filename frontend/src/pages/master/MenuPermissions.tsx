@@ -50,6 +50,7 @@ const MODULES = [
     icon: <Shield size={18} />,
     permissions: [
       { id: 'sales_pos', name: 'Sales Entry (POS)' },
+      { id: 'sales_orders', name: 'Orders List' },
       { id: 'sales_return', name: 'Sales Return' },
       { id: 'sales_receipts', name: 'Customer Receipts' },
     ]
@@ -95,6 +96,7 @@ const MODULES = [
       { id: 'reports_production', name: 'Production Report' },
       { id: 'reports_batch_pnl', name: 'Batch P&L Report' },
       { id: 'reports_stock', name: 'Stock As On Date' },
+      { id: 'reports_order_stock', name: 'Order Stock Report' },
       { id: 'reports_profit_ledger', name: 'Profit / Ledger' },
       { id: 'reports_customer_receipts', name: 'Customer Receipts & Overdue Report' },
       { id: 'reports_supplier_payments', name: 'Supplier Payments & Payables Report' },

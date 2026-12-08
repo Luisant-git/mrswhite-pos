@@ -128,7 +128,7 @@ const AppRoutes = () => {
         <Route element={<ProtectedRoute requiredPerms="sales_pos" />}><Route path="/sales/pos" element={<POS />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="sales_estimation" />}><Route path="/sales/estimation" element={<Estimation />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="sales_estimation" />}><Route path="/sales/estimation-list" element={<EstimationList />} /></Route>
-        <Route element={<ProtectedRoute requiredPerms={['sales_pos', 'sales_estimation']} />}><Route path="/sales/orders" element={<OrdersList />} /></Route>
+        <Route element={<ProtectedRoute requiredPerms={['sales_pos', 'sales_estimation', 'sales_orders']} />}><Route path="/sales/orders" element={<OrdersList />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="sales_receipts" />}><Route path="/sales/receipts" element={<CustomerReceipts />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="sales_return" />}><Route path="/sales/return" element={<SalesReturn />} /></Route>
         <Route element={<ProtectedRoute requiredPerms={['sales_pos', 'sales_return', 'sales_receipts']} />}><Route path="/sales/history" element={<SalesHistory />} /></Route>
@@ -151,7 +151,7 @@ const AppRoutes = () => {
         <Route element={<ProtectedRoute requiredPerms="reports_purchase" />}><Route path="/reports/purchase" element={<PurchaseReport />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="reports_purchase_return" />}><Route path="/reports/purchase-return" element={<PurchaseReturnReport />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="reports_stock" />}><Route path="/reports/stock" element={<StockReport />} /></Route>
-        <Route element={<ProtectedRoute requiredPerms={['reports_stock', 'reports_estimations', 'reports_sales']} />}><Route path="/reports/order-stock" element={<OrderStockReport />} /></Route>
+        <Route element={<ProtectedRoute requiredPerms={['reports_order_stock', 'reports_stock', 'reports_estimations', 'reports_sales']} />}><Route path="/reports/order-stock" element={<OrderStockReport />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="reports_profit_ledger" />}><Route path="/reports/profit-ledger" element={<ProfitLossReport />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="reports_profit_ledger" />}><Route path="/reports/expenses" element={<ExpenseReport />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="reports_stock" />}><Route path="/reports/stock-ledger" element={<StockLedgerReport />} /></Route>

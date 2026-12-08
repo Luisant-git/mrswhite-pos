@@ -15,6 +15,7 @@ const OrdersList = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'SALE' | 'ESTIMATION'>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'Pending' | 'Converted'>('ALL');
+  const [userFilter, setUserFilter] = useState<string>('ALL');
   const [entriesPerPage, setEntriesPerPage] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
   const [viewOrder, setViewOrder] = useState<any>(null);
@@ -40,10 +41,23 @@ const OrdersList = () => {
     },
   });
 
+  const vehicleUsers = Array.from(
+    new Map<number, { id: number; label: string }>(
+      orders
+        .filter((o: any) => o.userId > 0)
+        .map((o: any) => {
+          const name = o.user?.name || o.user?.username || `User #${o.userId}`;
+          const vNo = o.vehicleNo || o.user?.vehicleNo;
+          return [o.userId, { id: o.userId, label: vNo ? `${name} (${vNo})` : name }];
+        }),
+    ).values(),
+  );
+
   const filteredOrders = orders.filter((order: any) => {
     const matchesType = typeFilter === 'ALL' || order.orderType === typeFilter;
     const matchesStatus = statusFilter === 'ALL' || order.status === statusFilter;
-    if (!matchesType || !matchesStatus) return false;
+    const matchesUser = userFilter === 'ALL' || String(order.userId) === String(userFilter);
+    if (!matchesType || !matchesStatus || !matchesUser) return false;
     if (!searchTerm.trim()) return true;
     const term = searchTerm.toLowerCase();
     return (
@@ -51,6 +65,9 @@ const OrdersList = () => {
       order.customer?.name?.toLowerCase().includes(term) ||
       order.customer?.phone?.toLowerCase().includes(term) ||
       order.paymentMode?.name?.toLowerCase().includes(term) ||
+      order.user?.name?.toLowerCase().includes(term) ||
+      order.vehicleNo?.toLowerCase().includes(term) ||
+      order.user?.vehicleNo?.toLowerCase().includes(term) ||
       order.notes?.toLowerCase().includes(term)
     );
   });
@@ -162,16 +179,34 @@ const OrdersList = () => {
           <span>entries</span>
         </div>
 
-        <input
-          type="text"
-          value={searchTerm}
-          onChange={(e) => {
-            setSearchTerm(e.target.value);
-            setCurrentPage(1);
-          }}
-          placeholder="Search order #, customer, phone, payment..."
-          className="w-full sm:w-72 border border-gray-300 rounded px-3 py-1.5 text-[12px] focus:outline-none focus:border-[#0B355B]"
-        />
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <select
+            value={userFilter}
+            onChange={(e) => {
+              setUserFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-full sm:w-52 border border-gray-300 rounded px-2.5 py-1.5 text-[12px] font-bold bg-white focus:outline-none focus:border-[#0B355B]"
+          >
+            <option value="ALL">All Users</option>
+            {vehicleUsers.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.label}
+              </option>
+            ))}
+          </select>
+
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setCurrentPage(1);
+            }}
+            placeholder="Search order #, customer, vehicle..."
+            className="w-full sm:w-72 border border-gray-300 rounded px-3 py-1.5 text-[12px] focus:outline-none focus:border-[#0B355B]"
+          />
+        </div>
       </div>
 
       {/* Table */}
@@ -182,6 +217,7 @@ const OrdersList = () => {
               <th className="px-3 py-2.5">Order No</th>
               <th className="px-3 py-2.5">Date</th>
               <th className="px-3 py-2.5">Customer</th>
+              <th className="px-3 py-2.5">Taken By (User)</th>
               <th className="px-3 py-2.5">Order Type</th>
               <th className="px-3 py-2.5">Payment</th>
               <th className="px-3 py-2.5 text-center">Items</th>
@@ -193,13 +229,13 @@ const OrdersList = () => {
           <tbody className="divide-y divide-[#F3F4F6] text-[12px]">
             {isLoading ? (
               <tr>
-                <td colSpan={9} className="px-4 py-10 text-center text-gray-500">
+                <td colSpan={10} className="px-4 py-10 text-center text-gray-500">
                   Loading orders...
                 </td>
               </tr>
             ) : paginatedOrders.length === 0 ? (
               <tr>
-                <td colSpan={9} className="px-4 py-10 text-center text-gray-500">
+                <td colSpan={10} className="px-4 py-10 text-center text-gray-500">
                   No orders found.
                 </td>
               </tr>
@@ -223,6 +259,14 @@ const OrdersList = () => {
                       <div className="font-bold text-gray-900">{order.customer?.name || 'Cash Customer'}</div>
                       {order.customer?.phone && (
                         <div className="text-[11px] text-gray-500">{order.customer.phone}</div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <div className="font-bold text-gray-800">{order.user?.name || '-'}</div>
+                      {(order.vehicleNo || order.user?.vehicleNo) && (
+                        <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-[#0B355B] border border-indigo-200">
+                          {order.vehicleNo || order.user?.vehicleNo}
+                        </span>
                       )}
                     </td>
                     <td className="px-3 py-2.5">

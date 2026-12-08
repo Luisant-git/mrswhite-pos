@@ -22,7 +22,16 @@ export class UsersService {
 
   async findAll() {
     return this.prisma.user.findMany({
-      include: { role: true },
+      select: {
+        id: true,
+        username: true,
+        name: true,
+        vehicleNo: true,
+        roleId: true,
+        role: true,
+        createdAt: true,
+      },
+      orderBy: { id: 'asc' },
     });
   }
 
@@ -51,14 +60,16 @@ export class UsersService {
   }
 
   async createUser(data: any) {
-    const { username, password, name, roleId } = data;
+    const { username, password, name, roleId, vehicleNo } = data;
     return this.prisma.user.create({
       data: {
         username,
         password,
         name,
-        roleId,
+        vehicleNo: vehicleNo?.trim() || null,
+        roleId: Number(roleId),
       },
+      include: { role: true },
     });
   }
 
@@ -70,17 +81,20 @@ export class UsersService {
   }
 
   async updateUser(id: number, data: any) {
-    const updateData: any = { ...data };
-    if (updateData.password) {
-      // Password hashing should ideally be in a service that calls this, but we'll let controller handle it or do it here
-      // For safety, remove it if it's empty
-      if (updateData.password.trim() === '') {
-        delete updateData.password;
-      }
+    const updateData: any = {};
+    if (data.username !== undefined) updateData.username = data.username;
+    if (data.name !== undefined) updateData.name = data.name;
+    if (data.roleId !== undefined) updateData.roleId = Number(data.roleId);
+    if (data.vehicleNo !== undefined) {
+      updateData.vehicleNo = data.vehicleNo?.trim() || null;
+    }
+    if (data.password && data.password.trim() !== '') {
+      updateData.password = data.password;
     }
     return this.prisma.user.update({
       where: { id },
       data: updateData,
+      include: { role: true },
     });
   }
 

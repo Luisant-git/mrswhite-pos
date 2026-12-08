@@ -22,17 +22,20 @@ export class OrdersService {
     return cashCustomer.id;
   }
 
-  private async resolveUserId(tx: any, userId?: number): Promise<number> {
+  private async resolveUser(tx: any, userId?: number): Promise<{ id: number; vehicleNo: string | null }> {
     const numId = Number(userId) || 0;
     if (numId > 0) {
-      const exists = await tx.user.findUnique({ where: { id: numId }, select: { id: true } });
-      if (exists) return exists.id;
+      const exists = await tx.user.findUnique({
+        where: { id: numId },
+        select: { id: true, vehicleNo: true },
+      });
+      if (exists) return exists;
     }
-    const firstUser = await tx.user.findFirst({ select: { id: true } });
+    const firstUser = await tx.user.findFirst({ select: { id: true, vehicleNo: true } });
     if (!firstUser) {
       throw new BadRequestException('No active user account found.');
     }
-    return firstUser.id;
+    return firstUser;
   }
 
   private async resolvePaymentModeId(tx: any, paymentModeId?: number, paymentType?: string): Promise<number> {
@@ -123,7 +126,9 @@ export class OrdersService {
     return this.prisma.$transaction(async (tx) => {
       const finalOrderNo = await this.resolveUniqueOrderNo(tx, createOrderDto.orderNo);
       const resolvedCustomerId = await this.resolveCustomerId(tx, createOrderDto.customerId);
-      const actualUserId = await this.resolveUserId(tx, userId);
+      const resolvedUser = await this.resolveUser(tx, userId);
+      const actualUserId = resolvedUser.id;
+      const resolvedVehicleNo = createOrderDto.vehicleNo?.trim() || resolvedUser.vehicleNo || null;
       const resolvedPaymentModeId = await this.resolvePaymentModeId(
         tx,
         createOrderDto.paymentModeId,
@@ -159,6 +164,7 @@ export class OrdersService {
           date: validDate,
           customerId: resolvedCustomerId,
           userId: actualUserId,
+          vehicleNo: resolvedVehicleNo,
           paymentModeId: resolvedPaymentModeId,
           orderType,
           status: 'Pending',
@@ -183,7 +189,7 @@ export class OrdersService {
         include: {
           customer: true,
           paymentMode: true,
-          user: { select: { id: true, name: true, username: true } },
+          user: { select: { id: true, name: true, username: true, vehicleNo: true } },
           items: {
             include: {
               product: { include: { unit: true } },
@@ -218,7 +224,7 @@ export class OrdersService {
         include: {
           customer: true,
           paymentMode: true,
-          user: { select: { id: true, name: true, username: true } },
+          user: { select: { id: true, name: true, username: true, vehicleNo: true } },
           items: {
             include: {
               product: { include: { unit: true } },
@@ -243,6 +249,12 @@ export class OrdersService {
     }
     if (query?.customerId) {
       where.customerId = Number(query.customerId);
+    }
+    if (query?.userId && Number(query.userId) > 0) {
+      where.userId = Number(query.userId);
+    }
+    if (query?.vehicleNo) {
+      where.vehicleNo = query.vehicleNo;
     }
     if (query?.fromDate || query?.toDate) {
       where.date = {};
@@ -352,6 +364,8 @@ export class OrdersService {
     all?: string;
     orderType?: string;
     status?: string;
+    userId?: string;
+    vehicleNo?: string;
   }) {
     const where: any = {
       status: { not: 'Cancelled' },
@@ -382,6 +396,12 @@ export class OrdersService {
     }
     if (query?.status && query.status !== 'ALL') {
       where.status = query.status;
+    }
+    if (query?.userId && Number(query.userId) > 0) {
+      where.userId = Number(query.userId);
+    }
+    if (query?.vehicleNo) {
+      where.vehicleNo = query.vehicleNo;
     }
 
     const orders = await this.prisma.order.findMany({
@@ -531,7 +551,7 @@ export class OrdersService {
       for (const order of orders) {
         const invoiceNo = await this.getNextInvoiceNo(tx);
         const resolvedCustomerId = await this.resolveCustomerId(tx, order.customerId);
-        const resolvedUserId = await this.resolveUserId(tx, order.userId || userId);
+        const resolvedUserId = (await this.resolveUser(tx, order.userId || userId)).id;
         const resolvedPaymentModeId = await this.resolvePaymentModeId(tx, order.paymentModeId || undefined);
         const saleDate = new Date();
 
@@ -622,7 +642,7 @@ export class OrdersService {
       for (const order of orders) {
         const estimationNo = await this.getNextEstimationNo(tx);
         const resolvedCustomerId = await this.resolveCustomerId(tx, order.customerId);
-        const resolvedUserId = await this.resolveUserId(tx, order.userId || userId);
+        const resolvedUserId = (await this.resolveUser(tx, order.userId || userId)).id;
         const resolvedPaymentModeId = await this.resolvePaymentModeId(tx, order.paymentModeId || undefined);
         const estDate = new Date();
 

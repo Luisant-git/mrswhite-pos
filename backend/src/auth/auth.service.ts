@@ -41,6 +41,7 @@ export class AuthService {
         id: user.id,
         username: user.username,
         name: user.name,
+        vehicleNo: user.vehicleNo || null,
         roleId: user.roleId,
         role: user.role, // from include: { role: true }
       }

@@ -19,6 +19,7 @@ export default function Users() {
     username: '',
     password: '',
     name: '',
+    vehicleNo: '',
     roleId: '' as string | number
   });
 
@@ -48,6 +49,7 @@ export default function Users() {
         username: user.username,
         password: '',
         name: user.name,
+        vehicleNo: user.vehicleNo || '',
         roleId: user.roleId
       });
     } else {
@@ -56,6 +58,7 @@ export default function Users() {
         username: '',
         password: '',
         name: '',
+        vehicleNo: '',
         roleId: roles.length > 0 ? roles[0].id : ''
       });
     }
@@ -168,10 +171,17 @@ export default function Users() {
                   <tr key={user.id} className="hover:bg-gray-50 transition-colors">
                     <td className="px-6 py-3 font-medium text-gray-800">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold">
+                        <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold shrink-0">
                           {user.name.charAt(0).toUpperCase()}
                         </div>
-                        {user.name}
+                        <div>
+                          <div>{user.name}</div>
+                          {user.vehicleNo && (
+                            <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {user.vehicleNo}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </td>
                     <td className="px-6 py-3 text-gray-600 font-medium">{user.username}</td>
@@ -257,6 +267,19 @@ export default function Users() {
                     className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 focus:bg-white transition-colors"
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    Vehicle / Route / Counter Tag <span className="text-gray-400 font-normal text-xs">(Optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Vehicle 1 / TN-24-AB-1234"
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 focus:bg-white transition-colors"
+                    value={formData.vehicleNo}
+                    onChange={(e) => setFormData({ ...formData, vehicleNo: e.target.value })}
                   />
                 </div>
 
