@@ -48,6 +48,10 @@ export class CreateEstimationDto {
   @IsOptional()
   paymentModeId?: number;
 
+  @IsNumber()
+  @IsOptional()
+  sourceOrderId?: number;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => EstimationItemDto)

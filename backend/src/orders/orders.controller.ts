@@ -48,6 +48,11 @@ export class OrdersController {
     return { orderNo: await this.ordersService.getNextOrderNo() };
   }
 
+  @Get('report/stock-summary')
+  getStockSummaryReport(@Query() query: any) {
+    return this.ordersService.getStockSummaryReport(query);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     if (isNaN(+id)) throw new BadRequestException('Invalid ID');

@@ -533,6 +533,7 @@ enum TransactionType {
   SALE_RETURN
   ADJUSTMENT
   ESTIMATION
+  ORDER
 }
 
 // ------------------------------------------------------
@@ -818,6 +819,7 @@ model Order {
   status        String  @default("Pending") // "Pending" | "Converted" | "Cancelled"
   convertedType String? // "SALE" | "ESTIMATION"
   convertedRef  String? // e.g. INV-00001 or EST-00001
+  stockDeducted Boolean @default(false)
 
   subtotal   Decimal @default(0)
   discount   Decimal @default(0)

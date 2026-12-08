@@ -76,6 +76,10 @@ export class CreateSaleDto {
   @IsNumber()
   grandTotal: number;
 
+  @IsNumber()
+  @IsOptional()
+  sourceOrderId?: number;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => SaleItemDto)

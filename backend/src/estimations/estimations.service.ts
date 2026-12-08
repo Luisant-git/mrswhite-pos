@@ -111,6 +111,13 @@ export class EstimationsService {
       const parsedDate = createEstimationDto.date ? new Date(createEstimationDto.date) : new Date();
       const validDate = isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
 
+      const sourceOrder = createEstimationDto.sourceOrderId
+        ? await tx.order.findUnique({
+            where: { id: Number(createEstimationDto.sourceOrderId) },
+            include: { items: true },
+          })
+        : null;
+
       // 1. Create Estimation and EstimationItems
       const estimation = await tx.estimation.create({
         data: {
@@ -122,7 +129,7 @@ export class EstimationsService {
           subtotal: Number(createEstimationDto.subtotal) || 0,
           discount: Number(createEstimationDto.discount) || 0,
           grandTotal: Number(createEstimationDto.grandTotal) || 0,
-          stockMaintained: settings?.estimationStockMaintain || false,
+          stockMaintained: Boolean(settings?.estimationStockMaintain || sourceOrder?.stockDeducted),
           items: {
             create: createEstimationDto.items.map((item) => ({
               productId: Number(item.productId),
@@ -137,8 +144,8 @@ export class EstimationsService {
         include: { items: true },
       });
 
-      // 2. Conditionally update stock if estimationStockMaintain is true
-      if (settings?.estimationStockMaintain) {
+      // 2. Conditionally update stock if estimationStockMaintain is true and not already deducted by Order
+      if (settings?.estimationStockMaintain && !(sourceOrder && sourceOrder.stockDeducted)) {
         for (const item of createEstimationDto.items) {
           const prodId = Number(item.productId);
           const totalDeducted = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
@@ -163,6 +170,18 @@ export class EstimationsService {
           });
         }
       }
+
+      if (sourceOrder && sourceOrder.status !== 'Converted') {
+        await tx.order.update({
+          where: { id: sourceOrder.id },
+          data: {
+            status: 'Converted',
+            convertedType: 'ESTIMATION',
+            convertedRef: estimation.estimationNo,
+          },
+        });
+      }
+
       return estimation;
     });
   }

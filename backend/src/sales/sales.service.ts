@@ -71,6 +71,24 @@ export class SalesService {
       const parsedDate = createSaleDto.date ? new Date(createSaleDto.date) : new Date();
       const validDate = isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
 
+      const sourceOrder = createSaleDto.sourceOrderId
+        ? await tx.order.findUnique({
+            where: { id: Number(createSaleDto.sourceOrderId) },
+            include: { items: true },
+          })
+        : null;
+
+      const preDeductedQtyByProduct = new Map<number, number>();
+      if (sourceOrder && sourceOrder.stockDeducted && sourceOrder.status !== 'Converted') {
+        for (const oi of sourceOrder.items) {
+          const prev = preDeductedQtyByProduct.get(oi.productId) || 0;
+          preDeductedQtyByProduct.set(
+            oi.productId,
+            prev + (Number(oi.quantity) || 0) + (Number(oi.freeQuantity) || 0),
+          );
+        }
+      }
+
       // 2. Create Sale and SaleItems
       const sale = await tx.sale.create({
         data: {
@@ -120,28 +138,70 @@ export class SalesService {
         }
 
         const totalQtyOut = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
+        let netStockDelta = totalQtyOut;
 
-        // Decrement current stock (allow negative stock to let checkout proceed; rates stay in Product Master only)
-        const updatedProduct = await tx.product.update({
-          where: { id: item.productId },
-          data: {
-            currentStock: { decrement: totalQtyOut },
-          },
-        });
+        if (preDeductedQtyByProduct.has(item.productId)) {
+          const orderedQty = preDeductedQtyByProduct.get(item.productId) || 0;
+          const usedFromOrder = Math.min(orderedQty, totalQtyOut);
+          preDeductedQtyByProduct.set(item.productId, orderedQty - usedFromOrder);
+          netStockDelta = Number((totalQtyOut - usedFromOrder).toFixed(4));
+        }
 
-        // Add ledger entry
-        await tx.stockTransaction.create({
+        if (netStockDelta !== 0) {
+          const updatedProduct = await tx.product.update({
+            where: { id: item.productId },
+            data: {
+              currentStock: { decrement: netStockDelta },
+            },
+          });
+
+          // Add ledger entry for any delta beyond what the Order already deducted
+          await tx.stockTransaction.create({
+            data: {
+              date: validDate,
+              productId: item.productId,
+              type: TransactionType.SALE,
+              quantityIn: netStockDelta < 0 ? Math.abs(netStockDelta) : 0,
+              quantityOut: netStockDelta > 0 ? netStockDelta : 0,
+              balance: updatedProduct.currentStock,
+              reference: sale.invoiceNo,
+            },
+          });
+        }
+      }
+
+      // Restore any unused ordered stock if quantities were reduced or items removed before billing
+      for (const [prodId, unusedOrderedQty] of preDeductedQtyByProduct.entries()) {
+        if (unusedOrderedQty > 0) {
+          const updatedProduct = await tx.product.update({
+            where: { id: prodId },
+            data: { currentStock: { increment: unusedOrderedQty } },
+          });
+          await tx.stockTransaction.create({
+            data: {
+              date: validDate,
+              productId: prodId,
+              type: TransactionType.ORDER,
+              quantityIn: unusedOrderedQty,
+              quantityOut: 0,
+              balance: updatedProduct.currentStock,
+              reference: `${sourceOrder?.orderNo || sale.invoiceNo}-ADJ`,
+            },
+          });
+        }
+      }
+
+      if (sourceOrder && sourceOrder.status !== 'Converted') {
+        await tx.order.update({
+          where: { id: sourceOrder.id },
           data: {
-            date: validDate,
-            productId: item.productId,
-            type: TransactionType.SALE,
-            quantityIn: 0,
-            quantityOut: totalQtyOut,
-            balance: updatedProduct.currentStock,
-            reference: sale.invoiceNo,
+            status: 'Converted',
+            convertedType: 'SALE',
+            convertedRef: sale.invoiceNo,
           },
         });
       }
+
       return sale;
     });
   }

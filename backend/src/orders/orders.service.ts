@@ -133,10 +133,19 @@ export class OrdersService {
       for (const item of createOrderDto.items) {
         const prod = await tx.product.findUnique({
           where: { id: Number(item.productId) },
-          select: { id: true },
+          select: { id: true, name: true, currentStock: true },
         });
         if (!prod) {
           throw new BadRequestException(`Product not found: ${item.productId}`);
+        }
+        const totalQtyOut = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
+        if (totalQtyOut <= 0) {
+          throw new BadRequestException(`Quantity must be greater than 0 for ${prod.name}.`);
+        }
+        if (Number(prod.currentStock) < totalQtyOut) {
+          throw new BadRequestException(
+            `Insufficient stock for ${prod.name}. Available: ${Number(prod.currentStock)}`,
+          );
         }
       }
 
@@ -144,7 +153,7 @@ export class OrdersService {
       const validDate = isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
       const orderType = createOrderDto.orderType === 'ESTIMATION' ? 'ESTIMATION' : 'SALE';
 
-      return tx.order.create({
+      const order = await tx.order.create({
         data: {
           orderNo: finalOrderNo,
           date: validDate,
@@ -153,6 +162,7 @@ export class OrdersService {
           paymentModeId: resolvedPaymentModeId,
           orderType,
           status: 'Pending',
+          stockDeducted: true,
           subtotal: Number(createOrderDto.subtotal) || 0,
           discount: Number(createOrderDto.discount) || 0,
           tax: Number(createOrderDto.tax) || 0,
@@ -170,6 +180,41 @@ export class OrdersService {
             })),
           },
         },
+        include: {
+          customer: true,
+          paymentMode: true,
+          user: { select: { id: true, name: true, username: true } },
+          items: {
+            include: {
+              product: { include: { unit: true } },
+            },
+          },
+        },
+      });
+
+      // Immediately reduce product stock and record stock ledger entry on order creation
+      for (const item of createOrderDto.items) {
+        const prodId = Number(item.productId);
+        const totalQtyOut = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
+        const updatedProduct = await tx.product.update({
+          where: { id: prodId },
+          data: { currentStock: { decrement: totalQtyOut } },
+        });
+        await tx.stockTransaction.create({
+          data: {
+            date: validDate,
+            productId: prodId,
+            type: TransactionType.ORDER,
+            quantityIn: 0,
+            quantityOut: totalQtyOut,
+            balance: updatedProduct.currentStock,
+            reference: order.orderNo,
+          },
+        });
+      }
+
+      return tx.order.findUnique({
+        where: { id: order.id },
         include: {
           customer: true,
           paymentMode: true,
@@ -263,7 +308,139 @@ export class OrdersService {
   }
 
   async remove(id: number) {
-    return this.prisma.order.delete({ where: { id } });
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({
+        where: { id },
+        include: { items: true },
+      });
+      if (!order) {
+        throw new BadRequestException('Order not found');
+      }
+
+      // Restore stock only if this order deducted stock and was not yet converted
+      if (order.stockDeducted && order.status !== 'Converted') {
+        for (const item of order.items) {
+          const totalRestore = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
+          if (totalRestore > 0) {
+            const updatedProduct = await tx.product.update({
+              where: { id: item.productId },
+              data: { currentStock: { increment: totalRestore } },
+            });
+            await tx.stockTransaction.create({
+              data: {
+                date: new Date(),
+                productId: item.productId,
+                type: TransactionType.ORDER,
+                quantityIn: totalRestore,
+                quantityOut: 0,
+                balance: updatedProduct.currentStock,
+                reference: `${order.orderNo}-CANCEL`,
+              },
+            });
+          }
+        }
+      }
+
+      return tx.order.delete({ where: { id } });
+    });
+  }
+
+  async getStockSummaryReport(query?: { date?: string; orderType?: string; status?: string }) {
+    const targetDate = query?.date ? new Date(query.date) : new Date();
+    const validDate = isNaN(targetDate.getTime()) ? new Date() : targetDate;
+    const ymd = validDate.toISOString().split('T')[0];
+    const startOfDay = new Date(`${ymd}T00:00:00.000Z`);
+    const endOfDay = new Date(`${ymd}T23:59:59.999Z`);
+
+    const where: any = {
+      status: { not: 'Cancelled' },
+      date: { gte: startOfDay, lte: endOfDay },
+    };
+
+    if (query?.orderType && (query.orderType === 'SALE' || query.orderType === 'ESTIMATION')) {
+      where.orderType = query.orderType;
+    }
+    if (query?.status && query.status !== 'ALL') {
+      where.status = query.status;
+    }
+
+    const orders = await this.prisma.order.findMany({
+      where,
+      include: {
+        items: {
+          include: {
+            product: { include: { unit: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const map = new Map<
+      number,
+      {
+        productId: number;
+        productName: string;
+        productCode: string;
+        unit: string;
+        currentStock: number;
+        totalQuantity: number;
+        totalFreeQuantity: number;
+        totalOverallQty: number;
+        totalAmount: number;
+        orderIds: Set<number>;
+      }
+    >();
+
+    for (const order of orders) {
+      for (const item of order.items) {
+        const prodId = Number(item.productId);
+        const qty = Number(item.quantity) || 0;
+        const freeQty = Number(item.freeQuantity) || 0;
+        const amt = Number(item.amount) || 0;
+
+        if (!map.has(prodId)) {
+          map.set(prodId, {
+            productId: prodId,
+            productName: item.product?.name || `Product #${prodId}`,
+            productCode: item.product?.code || '',
+            unit: item.product?.unit?.shortCode || item.product?.unit?.name || 'Nos',
+            currentStock: Number(item.product?.currentStock || 0),
+            totalQuantity: 0,
+            totalFreeQuantity: 0,
+            totalOverallQty: 0,
+            totalAmount: 0,
+            orderIds: new Set<number>(),
+          });
+        }
+
+        const entry = map.get(prodId)!;
+        entry.totalQuantity = Number((entry.totalQuantity + qty).toFixed(2));
+        entry.totalFreeQuantity = Number((entry.totalFreeQuantity + freeQty).toFixed(2));
+        entry.totalOverallQty = Number((entry.totalOverallQty + qty + freeQty).toFixed(2));
+        entry.totalAmount = Number((entry.totalAmount + amt).toFixed(2));
+        entry.orderIds.add(order.id);
+      }
+    }
+
+    const items = Array.from(map.values())
+      .map(({ orderIds, ...rest }) => ({
+        ...rest,
+        orderCount: orderIds.size,
+      }))
+      .sort((a, b) => b.totalOverallQty - a.totalOverallQty);
+
+    const summary = {
+      date: ymd,
+      totalOrders: orders.length,
+      totalProducts: items.length,
+      totalQuantity: Number(items.reduce((s, i) => s + i.totalQuantity, 0).toFixed(2)),
+      totalFreeQuantity: Number(items.reduce((s, i) => s + i.totalFreeQuantity, 0).toFixed(2)),
+      totalOverallQty: Number(items.reduce((s, i) => s + i.totalOverallQty, 0).toFixed(2)),
+      totalAmount: Number(orders.reduce((s, o) => s + Number(o.grandTotal || 0), 0).toFixed(2)),
+    };
+
+    return { summary, items };
   }
 
   private async getNextInvoiceNo(tx: any): Promise<string> {
@@ -365,23 +542,26 @@ export class OrdersService {
           },
         });
 
-        for (const item of order.items) {
-          const totalQtyOut = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
-          const updatedProduct = await tx.product.update({
-            where: { id: item.productId },
-            data: { currentStock: { decrement: totalQtyOut } },
-          });
-          await tx.stockTransaction.create({
-            data: {
-              date: saleDate,
-              productId: item.productId,
-              type: TransactionType.SALE,
-              quantityIn: 0,
-              quantityOut: totalQtyOut,
-              balance: updatedProduct.currentStock,
-              reference: sale.invoiceNo,
-            },
-          });
+        // Skip deducting stock if this order already deducted stock on creation
+        if (!order.stockDeducted) {
+          for (const item of order.items) {
+            const totalQtyOut = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
+            const updatedProduct = await tx.product.update({
+              where: { id: item.productId },
+              data: { currentStock: { decrement: totalQtyOut } },
+            });
+            await tx.stockTransaction.create({
+              data: {
+                date: saleDate,
+                productId: item.productId,
+                type: TransactionType.SALE,
+                quantityIn: 0,
+                quantityOut: totalQtyOut,
+                balance: updatedProduct.currentStock,
+                reference: sale.invoiceNo,
+              },
+            });
+          }
         }
 
         await tx.order.update({
@@ -436,7 +616,7 @@ export class OrdersService {
             subtotal: order.subtotal,
             discount: order.discount,
             grandTotal: order.grandTotal,
-            stockMaintained: settings?.estimationStockMaintain || false,
+            stockMaintained: Boolean(settings?.estimationStockMaintain || order.stockDeducted),
             items: {
               create: order.items.map((item) => ({
                 productId: item.productId,
@@ -450,7 +630,7 @@ export class OrdersService {
           },
         });
 
-        if (settings?.estimationStockMaintain) {
+        if (settings?.estimationStockMaintain && !order.stockDeducted) {
           for (const item of order.items) {
             const totalQtyOut = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
             const updatedProduct = await tx.product.update({
