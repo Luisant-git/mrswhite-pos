@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { User } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -7,8 +7,15 @@ export class UsersService {
   constructor(private prisma: PrismaService) {}
 
   async findOne(username: string): Promise<User | null> {
-    return this.prisma.user.findUnique({
-      where: { username },
+    const clean = (username || '').trim();
+    if (!clean) return null;
+    const exact = await this.prisma.user.findUnique({
+      where: { username: clean },
+      include: { role: true },
+    });
+    if (exact) return exact;
+    return this.prisma.user.findFirst({
+      where: { username: { equals: clean, mode: 'insensitive' } },
       include: { role: true },
     });
   }
@@ -60,14 +67,25 @@ export class UsersService {
   }
 
   async createUser(data: any) {
-    const { username, password, name, roleId, vehicleNo } = data;
+    const cleanUsername = (data.username || '').trim();
+    const cleanName = (data.name || '').trim() || cleanUsername;
+    if (!cleanUsername) {
+      throw new BadRequestException('Username is required.');
+    }
+    const existing = await this.prisma.user.findFirst({
+      where: { username: { equals: cleanUsername, mode: 'insensitive' } },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new BadRequestException(`Username "${cleanUsername}" already exists.`);
+    }
     return this.prisma.user.create({
       data: {
-        username,
-        password,
-        name,
-        vehicleNo: vehicleNo?.trim() || null,
-        roleId: Number(roleId),
+        username: cleanUsername,
+        password: data.password,
+        name: cleanName,
+        vehicleNo: data.vehicleNo?.trim() || null,
+        roleId: Number(data.roleId),
       },
       include: { role: true },
     });
@@ -82,8 +100,8 @@ export class UsersService {
 
   async updateUser(id: number, data: any) {
     const updateData: any = {};
-    if (data.username !== undefined) updateData.username = data.username;
-    if (data.name !== undefined) updateData.name = data.name;
+    if (data.username !== undefined) updateData.username = String(data.username).trim();
+    if (data.name !== undefined) updateData.name = String(data.name).trim();
     if (data.roleId !== undefined) updateData.roleId = Number(data.roleId);
     if (data.vehicleNo !== undefined) {
       updateData.vehicleNo = data.vehicleNo?.trim() || null;

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Check, Save, Shield, Settings2, Users } from 'lucide-react';
+import { Check, Save, Shield, Settings2, Users, Smartphone } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../services/api';
 
@@ -53,6 +53,17 @@ const MODULES = [
       { id: 'sales_orders', name: 'Orders List' },
       { id: 'sales_return', name: 'Sales Return' },
       { id: 'sales_receipts', name: 'Customer Receipts' },
+    ]
+  },
+  {
+    id: 'order_app',
+    name: 'Order Taking App (Mobile)',
+    icon: <Smartphone size={18} />,
+    permissions: [
+      { id: 'order_app_access', name: 'Order Taking App Login & Entry' },
+      { id: 'order_app_customer_create', name: 'Add New Customer in Order App' },
+      { id: 'order_app_orders', name: 'View Saved Orders Tab' },
+      { id: 'order_app_stock_report', name: 'View Today Stock Report Tab' },
     ]
   },
   {

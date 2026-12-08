@@ -18,6 +18,7 @@ interface CustomerPickerModalProps {
   customers: any[];
   selectedCustomerId: number;
   allowCashWalkIn: boolean;
+  allowCreateCustomer?: boolean;
   onSelect: (customerId: number) => void;
   onCustomerCreated?: (customer: any) => void;
   onSessionExpired?: () => void;
@@ -30,6 +31,7 @@ export const CustomerPickerModal: React.FC<CustomerPickerModalProps> = ({
   customers,
   selectedCustomerId,
   allowCashWalkIn,
+  allowCreateCustomer = true,
   onSelect,
   onCustomerCreated,
   onSessionExpired,
@@ -159,7 +161,7 @@ export const CustomerPickerModal: React.FC<CustomerPickerModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {mode === 'select' && (
+            {mode === 'select' && allowCreateCustomer && (
               <button
                 type="button"
                 onClick={() => openCreateWithPrefill(search.trim())}
@@ -324,14 +326,16 @@ export const CustomerPickerModal: React.FC<CustomerPickerModalProps> = ({
                   <div className="text-sm text-slate-400 font-medium">
                     No matching customers found.
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => openCreateWithPrefill(search.trim())}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-sm active:scale-95"
-                  >
-                    <UserPlus size={14} />
-                    {search.trim() ? `Add "${search.trim()}" as New Customer` : 'Add New Customer'}
-                  </button>
+                  {allowCreateCustomer && (
+                    <button
+                      type="button"
+                      onClick={() => openCreateWithPrefill(search.trim())}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-sm active:scale-95"
+                    >
+                      <UserPlus size={14} />
+                      {search.trim() ? `Add "${search.trim()}" as New Customer` : 'Add New Customer'}
+                    </button>
+                  )}
                 </div>
               ) : (
                 filtered.map((customer) => {

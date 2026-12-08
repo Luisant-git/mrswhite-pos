@@ -38,6 +38,48 @@ export function clearSession() {
   localStorage.removeItem(USER_KEY);
 }
 
+export function hasOrderAppPerm(user: any, perm: string): boolean {
+  if (!user) return false;
+  const perms: string[] = Array.isArray(user?.role?.permissions) ? user.role.permissions : [];
+  if (user?.roleId === -1 || perms.includes('ALL')) return true;
+  if (perms.length === 0 && !user?.roleId) return true;
+  return perms.includes(perm);
+}
+
+export function toFriendlyErrorMessage(
+  rawMsg: string,
+  status?: number,
+  path?: string,
+): string {
+  const msg = String(rawMsg || '').trim();
+  const lower = msg.toLowerCase();
+
+  if (path === '/auth/login' && (status === 401 || lower === 'unauthorized')) {
+    return 'Incorrect username or password, or account does not exist on this server. Check your details or Server Settings.';
+  }
+  if (status === 401 || lower === 'unauthorized' || msg === 'SESSION_EXPIRED') {
+    return 'Your login session expired. Please sign in again.';
+  }
+  if (status === 403 || lower.includes('forbidden')) {
+    return 'Access Denied: You do not have permission for this action. Ask your Admin to update Menu Permissions.';
+  }
+  if (
+    lower.includes('failed to fetch') ||
+    lower.includes('networkerror') ||
+    lower.includes('network request failed') ||
+    lower.includes('load failed')
+  ) {
+    return 'Cannot connect to server. Please check your internet connection or Server Settings.';
+  }
+  if (status === 404 && lower.includes('cannot ')) {
+    return 'This feature is not updated on the server yet. Please contact your Admin.';
+  }
+  if (status && status >= 500 && (!msg || lower === 'internal server error')) {
+    return 'Server error occurred while processing your request. Please try again.';
+  }
+  return msg || 'Something went wrong. Please try again.';
+}
+
 export async function apiRequest<T = any>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const baseUrl = getApiUrl();
@@ -49,10 +91,15 @@ export async function apiRequest<T = any>(path: string, options: RequestInit = {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${baseUrl}${path}`, {
-    ...options,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch (err: any) {
+    throw new Error(toFriendlyErrorMessage(err?.message || 'Failed to fetch', undefined, path));
+  }
 
   if (res.status === 401 && path !== '/auth/login') {
     clearSession();
@@ -68,10 +115,10 @@ export async function apiRequest<T = any>(path: string, options: RequestInit = {
   }
 
   if (!res.ok) {
-    const msg =
+    const rawMsg =
       (data && (Array.isArray(data.message) ? data.message.join(', ') : data.message)) ||
       `Request failed (${res.status})`;
-    throw new Error(msg);
+    throw new Error(toFriendlyErrorMessage(rawMsg, res.status, path));
   }
 
   return data as T;

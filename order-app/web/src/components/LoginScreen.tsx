@@ -10,13 +10,24 @@ import {
   ChevronUp,
   Wifi,
 } from 'lucide-react';
-import { apiRequest, getApiUrl, setApiUrl, saveSession } from '../api';
+import {
+  apiRequest,
+  getApiUrl,
+  setApiUrl,
+  saveSession,
+  hasOrderAppPerm,
+  toFriendlyErrorMessage,
+} from '../api';
 
 interface LoginScreenProps {
+  sessionMessage?: string;
   onLoginSuccess: (user: any) => void;
 }
 
-export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
+export const LoginScreen: React.FC<LoginScreenProps> = ({
+  sessionMessage = '',
+  onLoginSuccess,
+}) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -68,13 +79,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
       });
 
       if (!res?.access_token) {
-        throw new Error('Invalid login response from server.');
+        throw new Error('Invalid response from server. Please check Server Settings.');
+      }
+
+      if (!hasOrderAppPerm(res.user, 'order_app_access')) {
+        const roleLabel = res.user?.role?.name || 'Assigned Role';
+        throw new Error(
+          `Access Denied: Role "${roleLabel}" does not have permission for the Order Taking App. Ask Admin to enable "Order Taking App Login & Entry" in Menu Permissions.`,
+        );
       }
 
       saveSession(res.access_token, res.user);
       onLoginSuccess(res.user);
     } catch (err: any) {
-      setError(err?.message || 'Unable to sign in. Check credentials or server URL.');
+      setError(toFriendlyErrorMessage(err?.message || '', undefined, '/auth/login'));
     } finally {
       setLoading(false);
     }
@@ -110,9 +128,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
             </p>
           </div>
 
-          {error && (
+          {(error || sessionMessage) && (
             <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold px-3.5 py-2.5 rounded-xl leading-snug">
-              {error}
+              {error || sessionMessage}
             </div>
           )}
 

@@ -27,6 +27,7 @@ import {
   getToken,
   getSavedUser,
   clearSession,
+  hasOrderAppPerm,
 } from './api';
 import { LoginScreen } from './components/LoginScreen';
 import { CustomerPickerModal } from './components/CustomerPickerModal';
@@ -49,7 +50,12 @@ interface CartItem {
 
 export default function App() {
   const [user, setUser] = useState<any>(() => (getToken() ? getSavedUser() : null));
+  const [sessionNotice, setSessionNotice] = useState('');
   const [activeTab, setActiveTab] = useState<'entry' | 'orders' | 'report'>('entry');
+
+  const canCreateCustomer = hasOrderAppPerm(user, 'order_app_customer_create');
+  const canViewOrders = hasOrderAppPerm(user, 'order_app_orders');
+  const canViewStockReport = hasOrderAppPerm(user, 'order_app_stock_report');
 
   // Master data
   const [customers, setCustomers] = useState<any[]>([]);
@@ -81,6 +87,7 @@ export default function App() {
 
   const handleSessionExpired = useCallback(() => {
     clearSession();
+    setSessionNotice('Your login session expired or server connection reset. Please sign in again.');
     setUser(null);
   }, []);
 
@@ -130,6 +137,15 @@ export default function App() {
 
   useEffect(() => {
     if (user) {
+      if (!hasOrderAppPerm(user, 'order_app_access')) {
+        clearSession();
+        const roleLabel = user?.role?.name || 'Assigned Role';
+        setSessionNotice(
+          `Access Denied: Role "${roleLabel}" does not have permission for the Order Taking App. Ask Admin to enable "Order Taking App Login & Entry" in Menu Permissions.`,
+        );
+        setUser(null);
+        return;
+      }
       loadMasters();
       loadOrders();
     }
@@ -426,7 +442,16 @@ export default function App() {
   };
 
   if (!user) {
-    return <LoginScreen onLoginSuccess={(u) => setUser(u)} />;
+    return (
+      <LoginScreen
+        sessionMessage={sessionNotice}
+        onLoginSuccess={(u) => {
+          setSessionNotice('');
+          setActiveTab('entry');
+          setUser(u);
+        }}
+      />
+    );
   }
 
   return (
@@ -527,20 +552,24 @@ export default function App() {
                 <ChevronRight size={16} className="text-slate-400 shrink-0" />
               </button>
 
-              <div className="w-px bg-slate-200 my-2 shrink-0" />
+              {canCreateCustomer && (
+                <>
+                  <div className="w-px bg-slate-200 my-2 shrink-0" />
 
-              <button
-                type="button"
-                onClick={() => {
-                  setCustomerPickerMode('create');
-                  setShowCustomerPicker(true);
-                }}
-                className="px-3 sm:px-3.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-extrabold text-xs whitespace-nowrap flex items-center justify-center gap-1 shrink-0 active:bg-emerald-200 transition-colors"
-                title="Add New Customer"
-              >
-                <UserPlus size={14} className="shrink-0" />
-                <span>New</span>
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomerPickerMode('create');
+                      setShowCustomerPicker(true);
+                    }}
+                    className="px-3 sm:px-3.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-extrabold text-xs whitespace-nowrap flex items-center justify-center gap-1 shrink-0 active:bg-emerald-200 transition-colors"
+                    title="Add New Customer"
+                  >
+                    <UserPlus size={14} className="shrink-0" />
+                    <span>New</span>
+                  </button>
+                </>
+              )}
             </div>
 
             {/* Cash/Credit + Sales/Estimation Switches */}
@@ -797,7 +826,15 @@ export default function App() {
       )}
 
       {/* Bottom Tab Bar */}
-      <nav className="bg-white border-t border-slate-200 grid grid-cols-3 shrink-0 pb-safe z-30">
+      <nav
+        className={`bg-white border-t border-slate-200 grid shrink-0 pb-safe z-30 ${
+          canViewOrders && canViewStockReport
+            ? 'grid-cols-3'
+            : canViewOrders || canViewStockReport
+            ? 'grid-cols-2'
+            : 'grid-cols-1'
+        }`}
+      >
         <button
           type="button"
           onClick={() => setActiveTab('entry')}
@@ -808,38 +845,43 @@ export default function App() {
           <PlusCircle size={20} />
           <span>Order Entry</span>
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('orders');
-            loadOrders();
-          }}
-          className={`py-2.5 flex flex-col items-center gap-1 text-[11px] font-bold ${
-            activeTab === 'orders' ? 'text-[#1B2358]' : 'text-slate-400'
-          }`}
-        >
-          <ClipboardList size={20} />
-          <span>Orders ({savedOrders.length})</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('report')}
-          className={`py-2.5 flex flex-col items-center gap-1 text-[11px] font-bold ${
-            activeTab === 'report' ? 'text-[#1B2358]' : 'text-slate-400'
-          }`}
-        >
-          <BarChart3 size={20} />
-          <span>Today Report</span>
-        </button>
+        {canViewOrders && (
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('orders');
+              loadOrders();
+            }}
+            className={`py-2.5 flex flex-col items-center gap-1 text-[11px] font-bold ${
+              activeTab === 'orders' ? 'text-[#1B2358]' : 'text-slate-400'
+            }`}
+          >
+            <ClipboardList size={20} />
+            <span>Orders ({savedOrders.length})</span>
+          </button>
+        )}
+        {canViewStockReport && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('report')}
+            className={`py-2.5 flex flex-col items-center gap-1 text-[11px] font-bold ${
+              activeTab === 'report' ? 'text-[#1B2358]' : 'text-slate-400'
+            }`}
+          >
+            <BarChart3 size={20} />
+            <span>Today Report</span>
+          </button>
+        )}
       </nav>
 
       {/* Customer Picker & New Entry Modal */}
       <CustomerPickerModal
         isOpen={showCustomerPicker}
-        initialMode={customerPickerMode}
+        initialMode={canCreateCustomer ? customerPickerMode : 'select'}
         customers={customers}
         selectedCustomerId={customerId}
         allowCashWalkIn={paymentChoice === 'Cash'}
+        allowCreateCustomer={canCreateCustomer}
         onSelect={(id) => setCustomerId(id)}
         onCustomerCreated={(newCustomer) => {
           setCustomers((prev) => [newCustomer, ...prev.filter((c) => Number(c.id) !== Number(newCustomer.id))]);
