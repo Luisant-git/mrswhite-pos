@@ -120,6 +120,7 @@ const MODULES = [
       { id: 'order_app_access', name: 'Order Taking App Login & Entry' },
       { id: 'order_app_customer_create', name: 'Add New Customer in Order App' },
       { id: 'order_app_orders', name: 'View Saved Orders Tab' },
+      { id: 'order_app_edit', name: 'Edit Pending Orders in Order App' },
       { id: 'order_app_stock_report', name: 'View Today Stock Report Tab' },
     ]
   }

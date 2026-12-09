@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { TransactionType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -296,6 +296,153 @@ export class OrdersService {
       throw new BadRequestException('Order not found');
     }
     return order;
+  }
+
+  async updateOrder(id: number, updateOrderDto: CreateOrderDto, actingUserId: number) {
+    if (!updateOrderDto.items || updateOrderDto.items.length === 0) {
+      throw new BadRequestException('Order must contain at least one product.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.order.findUnique({
+        where: { id },
+        include: { items: true },
+      });
+      if (!existing) {
+        throw new BadRequestException('Order not found');
+      }
+      if (existing.status === 'Converted' || existing.status === 'Cancelled') {
+        throw new BadRequestException('Converted or cancelled orders cannot be edited.');
+      }
+
+      if (actingUserId > 0 && Number(existing.userId) !== Number(actingUserId)) {
+        const actor = await tx.user.findUnique({
+          where: { id: actingUserId },
+          include: { role: true },
+        });
+        const perms: string[] = Array.isArray(actor?.role?.permissions) ? actor.role.permissions : [];
+        const isAdmin =
+          perms.includes('ALL') ||
+          ['admin', 'developer'].includes(String(actor?.role?.name || '').toLowerCase());
+        if (!isAdmin) {
+          throw new ForbiddenException('You can only edit your own pending orders.');
+        }
+      }
+
+      // 1. Restore previously deducted stock for this order before re-validating
+      if (existing.stockDeducted) {
+        for (const oldItem of existing.items) {
+          const totalRestore = (Number(oldItem.quantity) || 0) + (Number(oldItem.freeQuantity) || 0);
+          if (totalRestore > 0) {
+            const restoredProd = await tx.product.update({
+              where: { id: oldItem.productId },
+              data: { currentStock: { increment: totalRestore } },
+            });
+            await tx.stockTransaction.create({
+              data: {
+                date: new Date(),
+                productId: oldItem.productId,
+                type: TransactionType.ORDER,
+                quantityIn: totalRestore,
+                quantityOut: 0,
+                balance: restoredProd.currentStock,
+                reference: `${existing.orderNo}-EDIT-REV`,
+              },
+            });
+          }
+        }
+      }
+
+      // 2. Validate new item quantities against restored stock
+      for (const item of updateOrderDto.items) {
+        const prod = await tx.product.findUnique({
+          where: { id: Number(item.productId) },
+          select: { id: true, name: true, currentStock: true },
+        });
+        if (!prod) {
+          throw new BadRequestException(`Product not found: ${item.productId}`);
+        }
+        const totalQtyOut = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
+        if (totalQtyOut <= 0) {
+          throw new BadRequestException(`Quantity must be greater than 0 for ${prod.name}.`);
+        }
+        if (Number(prod.currentStock) < totalQtyOut) {
+          throw new BadRequestException(
+            `Insufficient stock for ${prod.name}. Available: ${Number(prod.currentStock)}`,
+          );
+        }
+      }
+
+      const resolvedCustomerId = await this.resolveCustomerId(tx, updateOrderDto.customerId);
+      const resolvedPaymentModeId = await this.resolvePaymentModeId(
+        tx,
+        updateOrderDto.paymentModeId,
+        updateOrderDto.paymentType,
+      );
+      const orderType = updateOrderDto.orderType === 'ESTIMATION' ? 'ESTIMATION' : 'SALE';
+
+      // 3. Replace items and update order header
+      await tx.orderItem.deleteMany({ where: { orderId: id } });
+
+      const updated = await tx.order.update({
+        where: { id },
+        data: {
+          customerId: resolvedCustomerId,
+          paymentModeId: resolvedPaymentModeId,
+          orderType,
+          stockDeducted: true,
+          subtotal: Number(updateOrderDto.subtotal) || 0,
+          discount: Number(updateOrderDto.discount) || 0,
+          tax: Number(updateOrderDto.tax) || 0,
+          grandTotal: Number(updateOrderDto.grandTotal) || 0,
+          notes: updateOrderDto.notes !== undefined ? updateOrderDto.notes || null : existing.notes,
+          items: {
+            create: updateOrderDto.items.map((item) => ({
+              productId: Number(item.productId),
+              quantity: Number(item.quantity) || 0,
+              freeQuantity: Number(item.freeQuantity) || 0,
+              rate: Number(item.rate) || 0,
+              discount: Number(item.discount) || 0,
+              tax: Number(item.tax) || 0,
+              amount: Number(item.amount) || 0,
+            })),
+          },
+        },
+        include: {
+          customer: true,
+          paymentMode: true,
+          user: { select: { id: true, name: true, username: true, vehicleNo: true } },
+          items: {
+            include: {
+              product: { include: { unit: true } },
+            },
+          },
+        },
+      });
+
+      // 4. Deduct updated quantities & record StockTransaction
+      for (const item of updateOrderDto.items) {
+        const prodId = Number(item.productId);
+        const totalQtyOut = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
+        const decrementedProd = await tx.product.update({
+          where: { id: prodId },
+          data: { currentStock: { decrement: totalQtyOut } },
+        });
+        await tx.stockTransaction.create({
+          data: {
+            date: new Date(),
+            productId: prodId,
+            type: TransactionType.ORDER,
+            quantityIn: 0,
+            quantityOut: totalQtyOut,
+            balance: decrementedProd.currentStock,
+            reference: `${existing.orderNo}-EDIT`,
+          },
+        });
+      }
+
+      return updated;
+    });
   }
 
   async updateStatus(id: number, status: string, convertedType?: string, convertedRef?: string) {

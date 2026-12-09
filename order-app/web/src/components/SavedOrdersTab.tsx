@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Package, X, CheckCircle2, Clock, Download, Share2, Search } from 'lucide-react';
+import { Package, X, CheckCircle2, Clock, Download, Share2, Search, Loader2, Pencil } from 'lucide-react';
 import { downloadOrderCopyPdf, shareOrderCopyPdf } from '../utils/pdf';
 
 interface SavedOrdersTabProps {
@@ -7,6 +7,8 @@ interface SavedOrdersTabProps {
   loading: boolean;
   shopInfo?: any;
   currentUser?: any;
+  canEdit?: boolean;
+  onEditOrder?: (order: any) => void;
   onRefresh: () => void;
 }
 
@@ -15,10 +17,27 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
   loading,
   shopInfo,
   currentUser,
+  canEdit = false,
+  onEditOrder,
 }) => {
   const [filter, setFilter] = useState<'ALL' | 'SALE' | 'ESTIMATION' | 'PENDING'>('ALL');
   const [search, setSearch] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
+  const [busyPdfKey, setBusyPdfKey] = useState<string | null>(null);
+  const [pdfError, setPdfError] = useState('');
+
+  const runPdfAction = async (key: string, action: () => Promise<void>) => {
+    if (busyPdfKey) return;
+    setBusyPdfKey(key);
+    setPdfError('');
+    try {
+      await action();
+    } catch (err: any) {
+      setPdfError(err?.message || 'Unable to generate Order Copy PDF. Please try again.');
+    } finally {
+      setBusyPdfKey(null);
+    }
+  };
 
   const scopedOrders = useMemo(() => {
     if (currentUser?.id > 0) {
@@ -103,6 +122,14 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
 
       {/* Orders List */}
       <div className="flex-1 overflow-y-auto px-3 py-2.5 pb-4">
+        {pdfError && (
+          <div className="mb-2.5 bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold p-3 rounded-xl flex items-center justify-between gap-2">
+            <span>{pdfError}</span>
+            <button type="button" onClick={() => setPdfError('')} className="shrink-0 p-1">
+              <X size={14} />
+            </button>
+          </div>
+        )}
         {loading && orders.length === 0 ? (
           <div className="py-16 text-center text-sm text-slate-400 font-semibold">
             Loading synced orders...
@@ -188,29 +215,53 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
 
                 {/* Action Row */}
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-slate-400 truncate">
-                    Tap card for details
+                  <span className="text-[11px] font-medium text-slate-400 truncate hidden min-[410px]:inline">
+                    Tap for details
                   </span>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                    {canEdit && order.status !== 'Converted' && order.status !== 'Cancelled' && onEditOrder && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditOrder(order);
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold whitespace-nowrap flex items-center gap-1 active:scale-95 min-h-[34px]"
+                      >
+                        <Pencil size={12} className="shrink-0" /> Edit
+                      </button>
+                    )}
                     <button
                       type="button"
+                      disabled={busyPdfKey !== null}
                       onClick={(e) => {
                         e.stopPropagation();
-                        downloadOrderCopyPdf(order, shopInfo);
+                        runPdfAction(`save-${order.id}`, () => downloadOrderCopyPdf(order, shopInfo));
                       }}
-                      className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-[#1B2358] border border-indigo-200 text-[11px] font-bold whitespace-nowrap flex items-center gap-1.5 active:scale-95 min-h-[34px]"
+                      className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 disabled:opacity-60 text-[#1B2358] border border-indigo-200 text-[11px] font-bold whitespace-nowrap flex items-center gap-1.5 active:scale-95 min-h-[34px]"
                     >
-                      <Download size={13} className="shrink-0" /> Order Copy
+                      {busyPdfKey === `save-${order.id}` ? (
+                        <Loader2 size={13} className="shrink-0 animate-spin" />
+                      ) : (
+                        <Download size={13} className="shrink-0" />
+                      )}
+                      {busyPdfKey === `save-${order.id}` ? 'Preparing...' : 'Order Copy'}
                     </button>
                     <button
                       type="button"
+                      disabled={busyPdfKey !== null}
                       onClick={(e) => {
                         e.stopPropagation();
-                        shareOrderCopyPdf(order, shopInfo);
+                        runPdfAction(`share-${order.id}`, () => shareOrderCopyPdf(order, shopInfo));
                       }}
-                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold whitespace-nowrap flex items-center gap-1.5 active:scale-95 min-h-[34px] shadow-sm"
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[11px] font-bold whitespace-nowrap flex items-center gap-1.5 active:scale-95 min-h-[34px] shadow-sm"
                     >
-                      <Share2 size={13} className="shrink-0" /> Share
+                      {busyPdfKey === `share-${order.id}` ? (
+                        <Loader2 size={13} className="shrink-0 animate-spin" />
+                      ) : (
+                        <Share2 size={13} className="shrink-0" />
+                      )}
+                      {busyPdfKey === `share-${order.id}` ? 'Sharing...' : 'Share'}
                     </button>
                   </div>
                 </div>
@@ -230,13 +281,31 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
                 <h3 className="font-extrabold text-base">{selectedOrder.orderNo}</h3>
                 <p className="text-xs text-indigo-200 truncate">{selectedOrder.customer?.name}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedOrder(null)}
-                className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center shrink-0"
-              >
-                <X size={18} />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {canEdit &&
+                  selectedOrder.status !== 'Converted' &&
+                  selectedOrder.status !== 'Cancelled' &&
+                  onEditOrder && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const orderToEdit = selectedOrder;
+                        setSelectedOrder(null);
+                        onEditOrder(orderToEdit);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 font-extrabold text-xs flex items-center gap-1 active:scale-95"
+                    >
+                      <Pencil size={12} /> Edit
+                    </button>
+                  )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrder(null)}
+                  className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center shrink-0"
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
 
             <div className="p-4 overflow-y-auto space-y-3 pb-safe">
@@ -293,17 +362,37 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => downloadOrderCopyPdf(selectedOrder, shopInfo)}
-                  className="w-full bg-[#1B2358] hover:bg-[#242F75] active:scale-[0.98] text-white py-3 px-2 rounded-2xl font-bold text-xs whitespace-nowrap flex items-center justify-center gap-1.5 shadow"
+                  disabled={busyPdfKey !== null}
+                  onClick={() =>
+                    runPdfAction(`modal-save-${selectedOrder.id}`, () =>
+                      downloadOrderCopyPdf(selectedOrder, shopInfo),
+                    )
+                  }
+                  className="w-full bg-[#1B2358] hover:bg-[#242F75] disabled:opacity-60 active:scale-[0.98] text-white py-3 px-2 rounded-2xl font-bold text-xs whitespace-nowrap flex items-center justify-center gap-1.5 shadow"
                 >
-                  <Download size={14} className="shrink-0" /> Order Copy PDF
+                  {busyPdfKey === `modal-save-${selectedOrder.id}` ? (
+                    <Loader2 size={14} className="shrink-0 animate-spin" />
+                  ) : (
+                    <Download size={14} className="shrink-0" />
+                  )}
+                  {busyPdfKey === `modal-save-${selectedOrder.id}` ? 'Preparing...' : 'Order Copy PDF'}
                 </button>
                 <button
                   type="button"
-                  onClick={() => shareOrderCopyPdf(selectedOrder, shopInfo)}
-                  className="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white py-3 px-2 rounded-2xl font-bold text-xs whitespace-nowrap flex items-center justify-center gap-1.5 shadow"
+                  disabled={busyPdfKey !== null}
+                  onClick={() =>
+                    runPdfAction(`modal-share-${selectedOrder.id}`, () =>
+                      shareOrderCopyPdf(selectedOrder, shopInfo),
+                    )
+                  }
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 active:scale-[0.98] text-white py-3 px-2 rounded-2xl font-bold text-xs whitespace-nowrap flex items-center justify-center gap-1.5 shadow"
                 >
-                  <Share2 size={14} className="shrink-0" /> Share PDF
+                  {busyPdfKey === `modal-share-${selectedOrder.id}` ? (
+                    <Loader2 size={14} className="shrink-0 animate-spin" />
+                  ) : (
+                    <Share2 size={14} className="shrink-0" />
+                  )}
+                  {busyPdfKey === `modal-share-${selectedOrder.id}` ? 'Sharing...' : 'Share PDF'}
                 </button>
               </div>
             </div>

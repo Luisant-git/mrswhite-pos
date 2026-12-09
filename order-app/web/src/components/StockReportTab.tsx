@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Calendar, RefreshCw, Download, Share2, Package, Search, X } from 'lucide-react';
+import { Calendar, RefreshCw, Download, Share2, Package, Search, X, Loader2 } from 'lucide-react';
 import { apiRequest } from '../api';
 import { downloadStockReportPdf, shareStockReportPdf } from '../utils/pdf';
 
@@ -94,10 +94,29 @@ export const StockReportTab: React.FC<StockReportTabProps> = ({
   const [orderType, setOrderType] = useState<'ALL' | 'SALE' | 'ESTIMATION'>('ALL');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
+  const [busyPdfMode, setBusyPdfMode] = useState<'save' | 'share' | null>(null);
   const [error, setError] = useState('');
   const [report, setReport] = useState<{ summary: any; items: any[] }>(() =>
     buildLocalStockReport(orders, toLocalYmd(new Date()), 'ALL', ownUserId),
   );
+
+  const handleReportPdf = async (mode: 'save' | 'share') => {
+    if (busyPdfMode || report.items.length === 0) return;
+    setBusyPdfMode(mode);
+    setError('');
+    try {
+      const label = `${orderType} • ${userLabel}`;
+      if (mode === 'share') {
+        await shareStockReportPdf(report, label, shopInfo);
+      } else {
+        await downloadStockReportPdf(report, label, shopInfo);
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Unable to generate Stock Report PDF. Please try again.');
+    } finally {
+      setBusyPdfMode(null);
+    }
+  };
 
   const fetchReport = useCallback(async () => {
     setLoading(true);
@@ -167,19 +186,29 @@ export const StockReportTab: React.FC<StockReportTabProps> = ({
             </button>
             <button
               type="button"
-              disabled={report.items.length === 0}
-              onClick={() => downloadStockReportPdf(report, `${orderType} • ${userLabel}`, shopInfo)}
+              disabled={report.items.length === 0 || busyPdfMode !== null}
+              onClick={() => handleReportPdf('save')}
               className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 disabled:opacity-50 text-[#1B2358] border border-indigo-200 text-[11px] font-bold whitespace-nowrap flex items-center gap-1 active:scale-95"
             >
-              <Download size={13} className="shrink-0" /> Stock PDF
+              {busyPdfMode === 'save' ? (
+                <Loader2 size={13} className="shrink-0 animate-spin" />
+              ) : (
+                <Download size={13} className="shrink-0" />
+              )}
+              {busyPdfMode === 'save' ? 'Preparing...' : 'Stock PDF'}
             </button>
             <button
               type="button"
-              disabled={report.items.length === 0}
-              onClick={() => shareStockReportPdf(report, `${orderType} • ${userLabel}`, shopInfo)}
+              disabled={report.items.length === 0 || busyPdfMode !== null}
+              onClick={() => handleReportPdf('share')}
               className="min-h-[34px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold whitespace-nowrap flex items-center gap-1 active:scale-95 shadow-sm"
             >
-              <Share2 size={13} className="shrink-0" /> Share
+              {busyPdfMode === 'share' ? (
+                <Loader2 size={13} className="shrink-0 animate-spin" />
+              ) : (
+                <Share2 size={13} className="shrink-0" />
+              )}
+              {busyPdfMode === 'share' ? 'Sharing...' : 'Share'}
             </button>
           </div>
         </div>

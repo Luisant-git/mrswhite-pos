@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Put,
   Patch,
   Delete,
   Body,
@@ -57,6 +58,28 @@ export class OrdersController {
   findOne(@Param('id') id: string) {
     if (isNaN(+id)) throw new BadRequestException('Invalid ID');
     return this.ordersService.findOne(+id);
+  }
+
+  @Put(':id')
+  updatePut(
+    @Param('id') id: string,
+    @Body() createOrderDto: CreateOrderDto,
+    @Request() req: any,
+  ) {
+    if (isNaN(+id)) throw new BadRequestException('Invalid ID');
+    const userId = req.user?.userId && req.user.userId > 0 ? req.user.userId : 1;
+    return this.ordersService.updateOrder(+id, createOrderDto, userId);
+  }
+
+  @Patch(':id')
+  updatePatch(
+    @Param('id') id: string,
+    @Body() createOrderDto: CreateOrderDto,
+    @Request() req: any,
+  ) {
+    if (isNaN(+id)) throw new BadRequestException('Invalid ID');
+    const userId = req.user?.userId && req.user.userId > 0 ? req.user.userId : 1;
+    return this.ordersService.updateOrder(+id, createOrderDto, userId);
   }
 
   @Patch(':id/status')

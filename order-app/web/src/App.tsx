@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Search,
   ShoppingCart,
@@ -21,6 +21,8 @@ import {
   Download,
   Share2,
   UserPlus,
+  Loader2,
+  Pencil,
 } from 'lucide-react';
 import {
   apiRequest,
@@ -55,6 +57,7 @@ export default function App() {
 
   const canCreateCustomer = hasOrderAppPerm(user, 'order_app_customer_create');
   const canViewOrders = hasOrderAppPerm(user, 'order_app_orders');
+  const canEditOrders = hasOrderAppPerm(user, 'order_app_edit');
   const canViewStockReport = hasOrderAppPerm(user, 'order_app_stock_report');
 
   // Master data
@@ -69,7 +72,10 @@ export default function App() {
   const [globalError, setGlobalError] = useState('');
   const [stockNotice, setStockNotice] = useState('');
 
-  // Order Entry State
+  // Order Entry / Edit State
+  const [editingOrder, setEditingOrder] = useState<any>(null);
+  const [wasEditedSuccess, setWasEditedSuccess] = useState(false);
+  const skipNextRateRecalcRef = useRef(false);
   const [customerId, setCustomerId] = useState<number>(0);
   const [paymentChoice, setPaymentChoice] = useState<'Cash' | 'Credit'>('Cash');
   const [orderType, setOrderType] = useState<'SALE' | 'ESTIMATION'>('SALE');
@@ -84,6 +90,25 @@ export default function App() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [savedSuccessOrder, setSavedSuccessOrder] = useState<any>(null);
+  const [busySuccessPdf, setBusySuccessPdf] = useState<'save' | 'share' | null>(null);
+  const [successPdfError, setSuccessPdfError] = useState('');
+
+  const handleSuccessPdfAction = async (mode: 'save' | 'share') => {
+    if (!savedSuccessOrder || busySuccessPdf) return;
+    setBusySuccessPdf(mode);
+    setSuccessPdfError('');
+    try {
+      if (mode === 'share') {
+        await shareOrderCopyPdf(savedSuccessOrder, settings);
+      } else {
+        await downloadOrderCopyPdf(savedSuccessOrder, settings);
+      }
+    } catch (err: any) {
+      setSuccessPdfError(err?.message || 'Unable to generate PDF. Please try again.');
+    } finally {
+      setBusySuccessPdf(null);
+    }
+  };
 
   const handleSessionExpired = useCallback(() => {
     clearSession();
@@ -188,9 +213,13 @@ export default function App() {
     [isCustomerWiseRateEnabled, customerId, customerRates, selectedCustomer],
   );
 
-  // Recalculate cart rates cleanly when customer changes
+  // Recalculate cart rates cleanly when customer changes (preserving edited order rates on initial load)
   useEffect(() => {
     if (cart.length === 0 || products.length === 0) return;
+    if (skipNextRateRecalcRef.current) {
+      skipNextRateRecalcRef.current = false;
+      return;
+    }
     setCart((prev) =>
       prev.map((item) => {
         const prod = products.find((p) => Number(p.id) === Number(item.productId));
@@ -199,6 +228,88 @@ export default function App() {
       }),
     );
   }, [customerId, customerRates, products.length, resolveProductRate]);
+
+  // Reserved stock already held by the Pending order currently being edited
+  const reservedQtyByProduct = useMemo(() => {
+    const map = new Map<number, number>();
+    if (!editingOrder || !editingOrder.stockDeducted) return map;
+    for (const item of editingOrder.items || []) {
+      const pid = Number(item.productId);
+      const qty = (Number(item.quantity) || 0) + (Number(item.freeQuantity) || 0);
+      map.set(pid, Number(((map.get(pid) || 0) + qty).toFixed(2)));
+    }
+    return map;
+  }, [editingOrder]);
+
+  const getEffectiveStock = useCallback(
+    (product: any): number => {
+      const baseStock = Number(product?.currentStock || 0);
+      const reserved = reservedQtyByProduct.get(Number(product?.id)) || 0;
+      return Number((baseStock + reserved).toFixed(2));
+    },
+    [reservedQtyByProduct],
+  );
+
+  const handleStartEditOrder = useCallback(
+    (order: any) => {
+      if (!order || order.status === 'Converted' || order.status === 'Cancelled') return;
+      skipNextRateRecalcRef.current = true;
+      setEditingOrder(order);
+      setCustomerId(Number(order.customerId) || 0);
+      const modeName = String(order.paymentMode?.name || '').toLowerCase();
+      setPaymentChoice(modeName.includes('credit') ? 'Credit' : 'Cash');
+      setOrderType(order.orderType === 'ESTIMATION' ? 'ESTIMATION' : 'SALE');
+      setNotes(order.notes || '');
+      setProductSearch('');
+      setSubmitError('');
+
+      const orderReservedMap = new Map<number, number>();
+      if (order.stockDeducted) {
+        for (const it of order.items || []) {
+          const pid = Number(it.productId);
+          const q = (Number(it.quantity) || 0) + (Number(it.freeQuantity) || 0);
+          orderReservedMap.set(pid, Number(((orderReservedMap.get(pid) || 0) + q).toFixed(2)));
+        }
+      }
+
+      const loadedCart: CartItem[] = (order.items || []).map((it: any) => {
+        const pid = Number(it.productId);
+        const masterProd = products.find((p) => Number(p.id) === pid) || it.product;
+        const baseStock = Number(masterProd?.currentStock ?? it.product?.currentStock ?? 0);
+        const effStock = Number((baseStock + (orderReservedMap.get(pid) || 0)).toFixed(2));
+        return {
+          productId: pid,
+          name: masterProd?.name || it.product?.name || `Product #${pid}`,
+          code: masterProd?.code || it.product?.code || '',
+          unit:
+            masterProd?.unit?.shortCode ||
+            masterProd?.unit?.name ||
+            it.product?.unit?.shortCode ||
+            it.product?.unit?.name ||
+            'Nos',
+          stock: effStock,
+          taxPercent: Number(masterProd?.taxPercent ?? 0),
+          rate: Number(it.rate || masterProd?.sellingRate || 0),
+          quantity: Number(it.quantity || 0),
+          freeQuantity: Number(it.freeQuantity || 0),
+        };
+      });
+
+      setCart(loadedCart);
+      setActiveTab('entry');
+    },
+    [products],
+  );
+
+  const handleCancelEditOrder = useCallback(() => {
+    skipNextRateRecalcRef.current = false;
+    setEditingOrder(null);
+    setCart([]);
+    setNotes('');
+    setCustomerId(0);
+    setSubmitError('');
+    setShowReviewSheet(false);
+  }, []);
 
   // Match paymentModeId from paymentModes master for Cash or Credit
   const matchedPaymentModeId = useMemo(() => {
@@ -231,7 +342,7 @@ export default function App() {
 
   const addToCart = (product: any) => {
     const prodId = Number(product.id);
-    const stock = Number(product.currentStock || 0);
+    const stock = getEffectiveStock(product);
     const unit = product.unit?.shortCode || product.unit?.name || 'Nos';
 
     if (stock <= 0) {
@@ -419,13 +530,18 @@ export default function App() {
         })),
       };
 
-      const created = await apiRequest('/orders', {
-        method: 'POST',
+      const endpoint = editingOrder ? `/orders/${editingOrder.id}` : '/orders';
+      const method = editingOrder ? 'PATCH' : 'POST';
+      const savedOrder = await apiRequest(endpoint, {
+        method,
         body: JSON.stringify(payload),
       });
 
+      const editedMode = !!editingOrder;
       setShowReviewSheet(false);
-      setSavedSuccessOrder(created);
+      setEditingOrder(null);
+      setWasEditedSuccess(editedMode);
+      setSavedSuccessOrder(savedOrder);
       setCart([]);
       setNotes('');
       loadOrders();
@@ -504,6 +620,21 @@ export default function App() {
         <div className="flex-1 flex flex-col overflow-hidden relative">
           {/* Customer + Payment + Type Strip */}
           <div className="bg-white border-b border-slate-200 px-3.5 py-3 space-y-2.5 shrink-0 shadow-sm">
+            {editingOrder && (
+              <div className="bg-amber-50 border border-amber-300 text-amber-900 px-3 py-2 rounded-xl flex items-center justify-between gap-2">
+                <div className="text-xs font-extrabold flex items-center gap-1.5 min-w-0 truncate">
+                  <Pencil size={13} className="text-amber-700 shrink-0" />
+                  <span className="truncate">Editing {editingOrder.orderNo}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCancelEditOrder}
+                  className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-800 text-[11px] font-bold shrink-0 active:scale-95"
+                >
+                  Cancel Edit
+                </button>
+              </div>
+            )}
             {globalError && (
               <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold px-3 py-2 rounded-xl flex justify-between items-center">
                 <span>{globalError}</span>
@@ -665,7 +796,7 @@ export default function App() {
                 const prodId = Number(product.id);
                 const cartItem = cart.find((i) => i.productId === prodId);
                 const rate = resolveProductRate(product);
-                const stock = Number(product.currentStock || 0);
+                const stock = getEffectiveStock(product);
                 const isOutOfStock = stock <= 0;
                 const unit = product.unit?.shortCode || product.unit?.name || 'Nos';
                 const atMaxStock = cartItem
@@ -798,7 +929,7 @@ export default function App() {
                   }}
                   className="bg-white/15 hover:bg-white/25 active:scale-95 text-white px-3.5 py-2 rounded-xl font-extrabold text-xs flex items-center gap-1 shrink-0 min-h-[38px]"
                 >
-                  Save Order <ChevronRight size={15} />
+                  {editingOrder ? 'Update Order' : 'Save Order'} <ChevronRight size={15} />
                 </button>
               </div>
             </div>
@@ -811,6 +942,8 @@ export default function App() {
             loading={loadingOrders}
             shopInfo={settings}
             currentUser={user}
+            canEdit={canEditOrders}
+            onEditOrder={handleStartEditOrder}
             onRefresh={loadOrders}
           />
         </div>
@@ -896,7 +1029,9 @@ export default function App() {
           <div className="bg-white w-full sm:max-w-lg sm:mx-auto rounded-t-3xl sm:rounded-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
             <div className="bg-[#1B2358] text-white px-5 py-4 flex items-center justify-between shrink-0">
               <div>
-                <h3 className="text-base font-extrabold">Confirm & Save Order</h3>
+                <h3 className="text-base font-extrabold">
+                  {editingOrder ? `Update ${editingOrder.orderNo}` : 'Confirm & Save Order'}
+                </h3>
                 <p className="text-[11px] text-indigo-200">
                   {selectedCustomer ? selectedCustomer.name : 'Cash Customer'} • {paymentChoice} •{' '}
                   {orderType === 'ESTIMATION' ? 'Estimation' : 'Sales'}
@@ -1046,7 +1181,13 @@ export default function App() {
                 onClick={handleSaveOrder}
                 className="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-60 text-white py-3.5 rounded-2xl font-extrabold text-sm shadow-lg"
               >
-                {submitting ? 'Saving Order...' : 'Save Order Now'}
+                {submitting
+                  ? editingOrder
+                    ? 'Updating Order...'
+                    : 'Saving Order...'
+                  : editingOrder
+                  ? `Update Order (${editingOrder.orderNo})`
+                  : 'Save Order Now'}
               </button>
             </div>
           </div>
@@ -1061,10 +1202,12 @@ export default function App() {
               <CheckCircle2 size={36} />
             </div>
             <div>
-              <h3 className="text-xl font-black text-slate-900">Order Saved!</h3>
+              <h3 className="text-xl font-black text-slate-900">
+                {wasEditedSuccess ? 'Order Updated!' : 'Order Saved!'}
+              </h3>
               <p className="text-xs text-slate-500 mt-1">
                 Order <span className="font-bold text-[#1B2358]">{savedSuccessOrder.orderNo}</span>{' '}
-                is synced to your POS Orders tab.
+                {wasEditedSuccess ? 'has been updated cleanly.' : 'is synced to your POS Orders tab.'}
               </p>
             </div>
             <div className="bg-slate-50 rounded-2xl p-3 text-xs space-y-1 border border-slate-200">
@@ -1087,20 +1230,37 @@ export default function App() {
                 </span>
               </div>
             </div>
+            {successPdfError && (
+              <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold px-3 py-2 rounded-xl">
+                {successPdfError}
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => downloadOrderCopyPdf(savedSuccessOrder, settings)}
-                className="w-full py-2.5 px-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-[#1B2358] border border-indigo-200 font-bold text-xs whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-95"
+                disabled={busySuccessPdf !== null}
+                onClick={() => handleSuccessPdfAction('save')}
+                className="w-full py-2.5 px-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 disabled:opacity-60 text-[#1B2358] border border-indigo-200 font-bold text-xs whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-95"
               >
-                <Download size={13} className="shrink-0" /> Order Copy PDF
+                {busySuccessPdf === 'save' ? (
+                  <Loader2 size={13} className="shrink-0 animate-spin" />
+                ) : (
+                  <Download size={13} className="shrink-0" />
+                )}
+                {busySuccessPdf === 'save' ? 'Preparing...' : 'Order Copy PDF'}
               </button>
               <button
                 type="button"
-                onClick={() => shareOrderCopyPdf(savedSuccessOrder, settings)}
-                className="w-full py-2.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-95 shadow-sm"
+                disabled={busySuccessPdf !== null}
+                onClick={() => handleSuccessPdfAction('share')}
+                className="w-full py-2.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-xs whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-95 shadow-sm"
               >
-                <Share2 size={13} className="shrink-0" /> Share PDF
+                {busySuccessPdf === 'share' ? (
+                  <Loader2 size={13} className="shrink-0 animate-spin" />
+                ) : (
+                  <Share2 size={13} className="shrink-0" />
+                )}
+                {busySuccessPdf === 'share' ? 'Sharing...' : 'Share PDF'}
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2.5 pt-1">

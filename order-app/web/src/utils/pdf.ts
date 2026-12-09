@@ -1,41 +1,95 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import mrsWhiteLogo from '../assets/mrswhite-logo.png';
+import { getApiUrl } from '../api';
 
-async function loadLogoDataUrl(shopInfo?: any): Promise<string | null> {
-  const customLogo = shopInfo?.logoImage;
-  const shopNameUpper = String(shopInfo?.shopName || '').toUpperCase();
-  const useDefaultAsset =
-    !customLogo && (!shopNameUpper || shopNameUpper.includes('WHITE'));
-  const src = customLogo || (useDefaultAsset ? mrsWhiteLogo : null);
-  if (!src) return null;
+const logoCache = new Map<string, string | null>();
 
-  try {
-    if (typeof src === 'string' && src.startsWith('data:image/')) {
-      return src;
-    }
-    return await new Promise((resolve) => {
+function resolveLogoUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (
+    trimmed.startsWith('data:image/') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://')
+  ) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('/')) {
+    return `${getApiUrl()}${trimmed}`;
+  }
+  return `${getApiUrl()}/${trimmed}`;
+}
+
+function loadImageWithTimeout(src: string, timeoutMs = 1200): Promise<string | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (val: string | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(val);
+    };
+
+    const timer = window.setTimeout(() => finish(null), timeoutMs);
+
+    try {
       const img = new Image();
-      img.crossOrigin = 'anonymous';
+      if (!src.startsWith('data:image/') && !src.startsWith('file://')) {
+        img.crossOrigin = 'anonymous';
+      }
       img.onload = () => {
         try {
+          const natW = img.naturalWidth || img.width;
+          const natH = img.naturalHeight || img.height;
+          if (!natW || !natH) {
+            finish(null);
+            return;
+          }
+          // Downscale logo to lightweight thumbnail so PDF stays small & instant
+          const maxW = 220;
+          const scale = natW > maxW ? maxW / natW : 1;
           const canvas = document.createElement('canvas');
-          canvas.width = img.naturalWidth || img.width;
-          canvas.height = img.naturalHeight || img.height;
+          canvas.width = Math.max(1, Math.round(natW * scale));
+          canvas.height = Math.max(1, Math.round(natH * scale));
           const ctx = canvas.getContext('2d');
-          if (!ctx) return resolve(null);
-          ctx.drawImage(img, 0, 0);
-          resolve(canvas.toDataURL('image/png'));
+          if (!ctx) {
+            finish(null);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          finish(canvas.toDataURL('image/png'));
         } catch {
-          resolve(null);
+          finish(null);
         }
       };
-      img.onerror = () => resolve(null);
+      img.onerror = () => finish(null);
       img.src = src;
-    });
-  } catch {
-    return null;
+    } catch {
+      finish(null);
+    }
+  });
+}
+
+async function loadLogoDataUrl(shopInfo?: any): Promise<string | null> {
+  const rawCustomLogo = typeof shopInfo?.logoImage === 'string' ? shopInfo.logoImage.trim() : '';
+  const shopNameUpper = String(shopInfo?.shopName || '').toUpperCase();
+  const useDefaultAsset = !shopNameUpper || shopNameUpper.includes('WHITE');
+  const cacheKey = `${rawCustomLogo}|${useDefaultAsset}`;
+
+  if (logoCache.has(cacheKey)) {
+    return logoCache.get(cacheKey) ?? null;
   }
+
+  let resolved: string | null = null;
+  if (rawCustomLogo) {
+    resolved = await loadImageWithTimeout(resolveLogoUrl(rawCustomLogo), 1200);
+  }
+  if (!resolved && useDefaultAsset && mrsWhiteLogo) {
+    resolved = await loadImageWithTimeout(mrsWhiteLogo, 1200);
+  }
+
+  logoCache.set(cacheKey, resolved);
+  return resolved;
 }
 
 async function dispatchPdf(
@@ -44,6 +98,9 @@ async function dispatchPdf(
   mode: 'save' | 'share' = 'save',
   shareText = '',
 ) {
+  // Yield a frame so UI spinners paint cleanly before encoding
+  await new Promise((r) => window.setTimeout(r, 16));
+
   const bridge = (window as any).AndroidBridge;
   if (mode === 'share' && bridge && typeof bridge.sharePdf === 'function') {
     const dataUri = doc.output('datauristring');
