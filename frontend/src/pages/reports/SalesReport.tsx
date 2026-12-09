@@ -57,16 +57,35 @@ const SalesReport = () => {
           paymentModeId: paymentMode || undefined,
         }
       });
-      return data.map((s: any) => ({
-        id: s.id,
-        invoiceNo: s.invoiceNo,
-        date: new Date(s.date).toISOString().split('T')[0],
-        customerName: s.customer?.name || 'Walk-in',
-        paymentMode: s.paymentMode?.name || 'Cash',
-        netPayable: formatCurrency(s.grandTotal || 0),
-        rawTotalAmount: s.grandTotal || 0,
-        items: s.items || [],
-      }));
+      return data.map((s: any) => {
+        const rawAmount = Number(
+          Math.max(0, Number(s.subtotal || 0) - Number(s.discount || 0)).toFixed(2),
+        );
+        const rawTax = Number(Number(s.tax || 0).toFixed(2));
+        const rawCgst = Number((rawTax / 2).toFixed(2));
+        const rawSgst = Number((rawTax - rawCgst).toFixed(2));
+        const rawTotal = Number(Number(s.grandTotal || 0).toFixed(2));
+        const gstNo = (s.customer?.gstNumber || '').trim();
+
+        return {
+          id: s.id,
+          invoiceNo: s.invoiceNo,
+          date: new Date(s.date).toISOString().split('T')[0],
+          customerName: s.customer?.name || 'Walk-in',
+          gstNo,
+          gstNoDisplay: gstNo || '-',
+          paymentMode: s.paymentMode?.name || 'Cash',
+          rawAmount,
+          rawCgst,
+          rawSgst,
+          formattedAmount: formatCurrency(rawAmount),
+          formattedCgst: formatCurrency(rawCgst),
+          formattedSgst: formatCurrency(rawSgst),
+          netPayable: formatCurrency(rawTotal),
+          rawTotalAmount: rawTotal,
+          items: s.items || [],
+        };
+      });
     },
   });
 
@@ -74,10 +93,14 @@ const SalesReport = () => {
     ? sales.filter((s: any) =>
       s.invoiceNo.toLowerCase().includes(quickSearch.toLowerCase()) ||
       s.customerName.toLowerCase().includes(quickSearch.toLowerCase()) ||
+      s.gstNo.toLowerCase().includes(quickSearch.toLowerCase()) ||
       s.paymentMode.toLowerCase().includes(quickSearch.toLowerCase())
     )
     : sales;
 
+  const totalAmountSum = filteredSales.reduce((sum: number, sale: any) => sum + (Number(sale.rawAmount) || 0), 0);
+  const totalCgstSum = filteredSales.reduce((sum: number, sale: any) => sum + (Number(sale.rawCgst) || 0), 0);
+  const totalSgstSum = filteredSales.reduce((sum: number, sale: any) => sum + (Number(sale.rawSgst) || 0), 0);
   const totalSalesAmount = filteredSales.reduce((sum: number, sale: any) => sum + (Number(sale.rawTotalAmount) || 0), 0);
 
   const totalPages = Math.ceil(filteredSales.length / entriesPerPage);
@@ -244,18 +267,24 @@ const SalesReport = () => {
               <button type="button"
                 onClick={() => {
                   const exportData = filteredSales.map((s: any) => ({
-                    'Invoice No': s.invoiceNo,
-                    'Date': s.date,
-                    'Customer Name': s.customerName,
-                    'Payment Mode': s.paymentMode,
-                    'Total Amount': s.netPayable
+                    DATE: s.date,
+                    'INVOICE NO': s.invoiceNo,
+                    NAME: s.customerName,
+                    'GST NO': s.gstNo,
+                    AMOUNT: s.rawAmount,
+                    CGST: s.rawCgst,
+                    SGST: s.rawSgst,
+                    TOTAL: s.rawTotalAmount,
                   }));
                   exportData.push({
-                    'Invoice No': '',
-                    'Date': '',
-                    'Customer Name': '',
-                    'Payment Mode': 'TOTAL:',
-                    'Total Amount': formatCurrency(totalSalesAmount)
+                    DATE: '',
+                    'INVOICE NO': '',
+                    NAME: '',
+                    'GST NO': 'TOTAL',
+                    AMOUNT: Number(totalAmountSum.toFixed(2)),
+                    CGST: Number(totalCgstSum.toFixed(2)),
+                    SGST: Number(totalSgstSum.toFixed(2)),
+                    TOTAL: Number(totalSalesAmount.toFixed(2)),
                   });
                   exportToExcel(exportData, `Sales_Report_${fromDate || 'all'}_to_${toDate || 'all'}`, {
                     shopName: settings?.shopName || 'MY SHOP',
@@ -270,17 +299,23 @@ const SalesReport = () => {
               <button type="button"
                 onClick={() => {
                   const cols: PdfColumn[] = [
-                    { header: 'Invoice No', dataKey: 'invoiceNo' },
-                    { header: 'Date', dataKey: 'date' },
-                    { header: 'Customer Name', dataKey: 'customerName' },
-                    { header: 'Payment Mode', dataKey: 'paymentMode' },
-                    { header: 'Total Amount', dataKey: 'netPayable' },
+                    { header: 'DATE', dataKey: 'date' },
+                    { header: 'INVOICE NO', dataKey: 'invoiceNo' },
+                    { header: 'NAME', dataKey: 'customerName' },
+                    { header: 'GST NO', dataKey: 'gstNoDisplay' },
+                    { header: 'AMOUNT', dataKey: 'formattedAmount' },
+                    { header: 'CGST', dataKey: 'formattedCgst' },
+                    { header: 'SGST', dataKey: 'formattedSgst' },
+                    { header: 'TOTAL', dataKey: 'netPayable' },
                   ];
                   const pdfData = [...filteredSales, {
-                    invoiceNo: '',
                     date: '',
+                    invoiceNo: '',
                     customerName: '',
-                    paymentMode: 'TOTAL:',
+                    gstNoDisplay: 'TOTAL',
+                    formattedAmount: formatCurrency(totalAmountSum),
+                    formattedCgst: formatCurrency(totalCgstSum),
+                    formattedSgst: formatCurrency(totalSgstSum),
                     netPayable: formatCurrency(totalSalesAmount)
                   }];
                   exportTableToPdf(cols, pdfData, `Sales_Report_${fromDate || 'all'}_to_${toDate || 'all'}`, 'Sales Report', settings?.shopName, filteredSales.length);
@@ -303,28 +338,33 @@ const SalesReport = () => {
               <table className="w-full text-left text-[12px] whitespace-nowrap">
                 <thead>
                   <tr className="bg-[#0F172A] text-white font-bold">
-                    <th className="px-4 py-3 border-r border-[#1E293B] w-12 text-center">S.No</th>
-                    <th className="px-4 py-3 border-r border-[#1E293B]">Invoice No</th>
-                    <th className="px-4 py-3 border-r border-[#1E293B] text-center">Date</th>
-                    <th className="px-4 py-3 border-r border-[#1E293B]">Customer Name</th>
-                    <th className="px-4 py-3 border-r border-[#1E293B] text-center">Payment Mode</th>
-                    <th className="px-4 py-3 border-r border-[#1E293B] text-center">Total Amount</th>
-                    <th className="px-4 py-3 text-center w-40">Action</th>
+                    <th className="px-4 py-3 border-r border-[#1E293B] w-12 text-center">S.NO</th>
+                    <th className="px-4 py-3 border-r border-[#1E293B] text-center">DATE</th>
+                    <th className="px-4 py-3 border-r border-[#1E293B]">INVOICE NO</th>
+                    <th className="px-4 py-3 border-r border-[#1E293B]">NAME</th>
+                    <th className="px-4 py-3 border-r border-[#1E293B]">GST NO</th>
+                    <th className="px-4 py-3 border-r border-[#1E293B] text-center">PAYMENT MODE</th>
+                    <th className="px-4 py-3 border-r border-[#1E293B] text-right">AMOUNT</th>
+                    <th className="px-4 py-3 border-r border-[#1E293B] text-right">CGST</th>
+                    <th className="px-4 py-3 border-r border-[#1E293B] text-right">SGST</th>
+                    <th className="px-4 py-3 border-r border-[#1E293B] text-right">TOTAL</th>
+                    <th className="px-4 py-3 text-center w-40">ACTION</th>
                   </tr>
                 </thead>
                 <tbody>
                   {isLoading ? (
-                    <TableLoader columns={7} />
+                    <TableLoader columns={11} />
                   ) : filteredSales.length === 0 ? (
-                    <tr><td colSpan={7} className="text-center p-6 text-gray-500">No sales records found.</td></tr>
+                    <tr><td colSpan={11} className="text-center p-6 text-gray-500">No sales records found.</td></tr>
                   ) : (
                     paginatedSales.map((s: any, index: number) => (
                       <React.Fragment key={s.id}>
                         <tr className={`border-b border-[#E2E8F0] ${index % 2 === 0 ? 'bg-white' : 'bg-[#F8FAFC]'} hover:bg-[#EFF6FF]`}>
                           <td className="px-4 py-3 border-r border-[#E2E8F0] text-center text-black font-bold">{(currentPage - 1) * entriesPerPage + index + 1}</td>
-                          <td className="px-4 py-3 border-r border-[#E2E8F0] font-bold text-[#3B82F6] cursor-pointer hover:underline">{s.invoiceNo}</td>
                           <td className="px-4 py-3 border-r border-[#E2E8F0] text-center text-black font-bold">{s.date}</td>
+                          <td className="px-4 py-3 border-r border-[#E2E8F0] font-bold text-[#3B82F6] cursor-pointer hover:underline">{s.invoiceNo}</td>
                           <td className="px-4 py-3 border-r border-[#E2E8F0] font-bold text-black">{s.customerName}</td>
+                          <td className="px-4 py-3 border-r border-[#E2E8F0] font-semibold text-slate-700">{s.gstNoDisplay}</td>
                           <td className="px-4 py-3 border-r border-[#E2E8F0] text-center">
                             <span className={`px-2.5 py-0.5 rounded text-[10px] font-bold ${s.paymentMode?.toLowerCase() === 'credit'
                               ? 'bg-rose-500 text-white'
@@ -335,7 +375,10 @@ const SalesReport = () => {
                               {s.paymentMode}
                             </span>
                           </td>
-                          <td className="px-4 py-3 border-r border-[#E2E8F0] text-center font-bold text-[#3B82F6]">{s.netPayable}</td>
+                          <td className="px-4 py-3 border-r border-[#E2E8F0] text-right font-bold text-black">{s.formattedAmount}</td>
+                          <td className="px-4 py-3 border-r border-[#E2E8F0] text-right font-bold text-slate-700">{s.formattedCgst}</td>
+                          <td className="px-4 py-3 border-r border-[#E2E8F0] text-right font-bold text-slate-700">{s.formattedSgst}</td>
+                          <td className="px-4 py-3 border-r border-[#E2E8F0] text-right font-bold text-[#3B82F6]">{s.netPayable}</td>
                           <td className="px-4 py-3 text-center">
                             <div className="flex justify-center items-center gap-2">
                               <button type="button"
@@ -373,6 +416,28 @@ const SalesReport = () => {
                     ))
                   )}
                 </tbody>
+                {!isLoading && filteredSales.length > 0 && (
+                  <tfoot>
+                    <tr className="bg-[#F1F5F9] border-t-2 border-[#CBD5E1] font-extrabold text-[12px] text-[#0F172A]">
+                      <td colSpan={6} className="px-4 py-3 border-r border-[#CBD5E1] text-right">
+                        TOTAL ({filteredSales.length} Bills):
+                      </td>
+                      <td className="px-4 py-3 border-r border-[#CBD5E1] text-right">
+                        {formatCurrency(totalAmountSum)}
+                      </td>
+                      <td className="px-4 py-3 border-r border-[#CBD5E1] text-right">
+                        {formatCurrency(totalCgstSum)}
+                      </td>
+                      <td className="px-4 py-3 border-r border-[#CBD5E1] text-right">
+                        {formatCurrency(totalSgstSum)}
+                      </td>
+                      <td className="px-4 py-3 border-r border-[#CBD5E1] text-right text-[#1E3A8A]">
+                        {formatCurrency(totalSalesAmount)}
+                      </td>
+                      <td className="px-4 py-3"></td>
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </div>
           </div>
