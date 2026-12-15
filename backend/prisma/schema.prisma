@@ -11,13 +11,15 @@ datasource db {
 // ------------------------------------------------------
 
 model User {
-  id        Int     @id @default(autoincrement())
-  username  String  @unique
-  password  String
-  name      String
-  vehicleNo String? // Optional assigned vehicle / van / route tag
-  roleId    Int
-  role      Role    @relation(fields: [roleId], references: [id])
+  id               Int     @id @default(autoincrement())
+  username         String  @unique
+  password         String
+  name             String
+  vehicleNo        String? // Optional assigned vehicle / van / route tag
+  driverPhone      String? // Optional vehicle driver phone number
+  salesPersonPhone String? // Optional sales person phone number
+  roleId           Int
+  role             Role    @relation(fields: [roleId], references: [id])
 
   sales            Sale[]
   salesReturns     SalesReturn[]

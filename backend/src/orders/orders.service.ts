@@ -189,7 +189,7 @@ export class OrdersService {
         include: {
           customer: true,
           paymentMode: true,
-          user: { select: { id: true, name: true, username: true, vehicleNo: true } },
+          user: { select: { id: true, name: true, username: true, vehicleNo: true, driverPhone: true, salesPersonPhone: true } },
           items: {
             include: {
               product: { include: { unit: true } },
@@ -224,7 +224,7 @@ export class OrdersService {
         include: {
           customer: true,
           paymentMode: true,
-          user: { select: { id: true, name: true, username: true, vehicleNo: true } },
+          user: { select: { id: true, name: true, username: true, vehicleNo: true, driverPhone: true, salesPersonPhone: true } },
           items: {
             include: {
               product: { include: { unit: true } },
@@ -267,7 +267,7 @@ export class OrdersService {
       include: {
         customer: true,
         paymentMode: true,
-        user: { select: { id: true, name: true, username: true } },
+        user: { select: { id: true, name: true, username: true, vehicleNo: true, driverPhone: true, salesPersonPhone: true } },
         items: {
           include: {
             product: { include: { unit: true } },
@@ -284,7 +284,7 @@ export class OrdersService {
       include: {
         customer: true,
         paymentMode: true,
-        user: { select: { id: true, name: true, username: true } },
+        user: { select: { id: true, name: true, username: true, vehicleNo: true, driverPhone: true, salesPersonPhone: true } },
         items: {
           include: {
             product: { include: { unit: true } },
@@ -411,7 +411,7 @@ export class OrdersService {
         include: {
           customer: true,
           paymentMode: true,
-          user: { select: { id: true, name: true, username: true, vehicleNo: true } },
+          user: { select: { id: true, name: true, username: true, vehicleNo: true, driverPhone: true, salesPersonPhone: true } },
           items: {
             include: {
               product: { include: { unit: true } },
@@ -456,7 +456,7 @@ export class OrdersService {
       include: {
         customer: true,
         paymentMode: true,
-        user: { select: { id: true, name: true, username: true } },
+        user: { select: { id: true, name: true, username: true, vehicleNo: true, driverPhone: true, salesPersonPhone: true } },
         items: {
           include: {
             product: { include: { unit: true } },

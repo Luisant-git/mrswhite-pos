@@ -191,9 +191,10 @@ async function drawDocumentHeader(
   doc.setTextColor(71, 85, 105);
 
   const addrParts = [
-    shopInfo?.shopAddress,
-    shopInfo?.phone ? `Tel: ${shopInfo.phone}` : '',
-    shopInfo?.gstin ? `GSTIN: ${shopInfo.gstin}` : '',
+    typeof shopInfo?.shopAddress === 'string' ? shopInfo.shopAddress.trim() : '',
+    typeof shopInfo?.phone === 'string' && shopInfo.phone.trim() ? `Tel: ${shopInfo.phone.trim()}` : '',
+    typeof shopInfo?.email === 'string' && shopInfo.email.trim() ? `Email: ${shopInfo.email.trim()}` : '',
+    typeof shopInfo?.gstin === 'string' && shopInfo.gstin.trim() ? `GSTIN: ${shopInfo.gstin.trim()}` : '',
   ].filter(Boolean);
 
   if (addrParts.length > 0) {
@@ -265,6 +266,8 @@ async function buildOrderCopyDoc(order: any, shopInfo?: any): Promise<{ doc: jsP
     `Order Type: ${order.orderType === 'ESTIMATION' ? 'ESTIMATION' : 'SALES'}`,
     `Payment: ${order.paymentMode?.name || 'Cash'}  |  Status: ${order.status || 'Pending'}`,
     ...(order.user?.name ? [`Taken By: ${order.user.name}`] : []),
+    ...(order.user?.driverPhone?.trim() ? [`Driver Phone: ${order.user.driverPhone.trim()}`] : []),
+    ...(order.user?.salesPersonPhone?.trim() ? [`Sales Person Phone: ${order.user.salesPersonPhone.trim()}`] : []),
   ];
 
   const boxH = Math.max(custLines.length, ordLines.length) * 13 + 26;
