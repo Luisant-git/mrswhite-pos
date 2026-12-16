@@ -23,19 +23,44 @@ const ProductionReport = () => {
   const [filterRmId, setFilterRmId] = useState<string>('');
   const [filterProductId, setFilterProductId] = useState<string>('');
 
-  // Fetch Report Data
+  // Fetch Report Data (combines new ProductionBatches + legacy Production rows)
   const { data: productions = [], isLoading, refetch } = useQuery({
     queryKey: ['productionReport', fromDate, toDate, workName],
     queryFn: async () => {
-      const { data } = await api.get(`/production`, {
-        params: {
-          fromDate,
-          toDate,
-          workName: workName || undefined,
-        }
+      const [{ data: legacyData }, { data: batchesData }] = await Promise.all([
+        api.get(`/production`, {
+          params: { fromDate, toDate, workName: workName || undefined },
+        }),
+        api.get(`/production/batches`, {
+          params: { fromDate: fromDate || undefined, toDate: toDate || undefined },
+        }),
+      ]);
+
+      const mappedBatches = (batchesData || []).flatMap((b: any) => {
+        const inputsSummary = (b.inputs || []).map((inp: any) => `${inp.rawMaterial?.name} (${Number(inp.quantity)})`).join(', ');
+        const packagedSummary = (b.packagingEntries || [])
+          .flatMap((pe: any) => (pe.items || []).map((it: any) => `${it.product?.name} × ${it.totalBottles}`))
+          .join(', ');
+        const totalInputQty = (b.inputs || []).reduce((s: number, inp: any) => s + Number(inp.quantity || 0), 0);
+        return [{
+          id: `batch-${b.id}`,
+          rawBatchId: b.id,
+          isBatch: true,
+          date: new Date(b.date).toISOString().split('T')[0],
+          workName: `${b.batchNo} - ${b.workName}`,
+          rawMaterial: inputsSummary || b.bulkProductName,
+          rawMaterialId: b.inputs?.[0]?.rawMaterialId || 0,
+          intakeQuantity: totalInputQty,
+          finishedProduct: packagedSummary || `${b.bulkProductName} (${b.bulkUnit})`,
+          finishedProductId: b.finishedProductId || b.packagingEntries?.[0]?.items?.[0]?.productId || 0,
+          outcomeQuantity: Number(b.producedQty || 0),
+          wastageQty: Number(b.wastageQty || 0),
+        }];
       });
-      return data.map((p: any) => ({
+
+      const mappedLegacy = (legacyData || []).map((p: any) => ({
         id: p.id,
+        isBatch: false,
         date: new Date(p.date).toISOString().split('T')[0],
         workName: p.workName || '-',
         rawMaterial: p.rawMaterial?.name || '-',
@@ -45,6 +70,8 @@ const ProductionReport = () => {
         finishedProductId: p.finishedProductId,
         outcomeQuantity: p.outcomeQuantity || 0,
       }));
+
+      return [...mappedBatches, ...mappedLegacy];
     },
   });
 
@@ -61,8 +88,16 @@ const ProductionReport = () => {
   const { data: uniqueWorkNames = [] } = useQuery({
     queryKey: ['uniqueWorkNames'],
     queryFn: async () => {
-      const { data } = await api.get('/production');
-      return Array.from(new Set(data.map((p: any) => p.workName).filter(Boolean)));
+      const [{ data: legacyData }, { data: batchesData }] = await Promise.all([
+        api.get('/production'),
+        api.get('/production/batches'),
+      ]);
+      return Array.from(
+        new Set([
+          ...(batchesData || []).map((b: any) => `${b.batchNo} - ${b.workName}`),
+          ...(legacyData || []).map((p: any) => p.workName),
+        ].filter(Boolean)),
+      );
     },
   });
 
@@ -317,7 +352,7 @@ const ProductionReport = () => {
                 <Download size={14} /> <span className="hidden sm:inline">Export PDF</span>
               </button>
               <button type="button"
-                onClick={() => navigate('/production/new')}
+                onClick={() => navigate('/production')}
                 className="bg-[#1E3A8A] hover:bg-[#172554] text-white px-3 py-1.5 rounded flex items-center gap-1.5 text-[12px] font-bold transition-colors"
               >
                 <Plus size={14} /> <span className="hidden sm:inline">New Production Entry</span>
@@ -361,13 +396,21 @@ const ProductionReport = () => {
                     const productSqM = Number(prod?.sqM || 0);
 
                     // Find the total outcome quantity for this batch
-                    const batchOutcome = batchRows.find((bp: any) => bp.outcomeQuantity > 0)?.outcomeQuantity || p.outcomeQuantity;
+                    const batchOutcome = p.isBatch
+                      ? p.outcomeQuantity
+                      : (batchRows.find((bp: any) => bp.outcomeQuantity > 0)?.outcomeQuantity || p.outcomeQuantity);
 
                     const totalTheoreticalYield = productSqM > 0 ? (totalBatchRawSqM / productSqM) : 0;
 
                     let displayWastage = '-';
                     let wastagePercentage = '-';
-                    if (batchOutcome && batchOutcome > 0) {
+                    if (p.isBatch) {
+                      const bw = Number(p.wastageQty || 0);
+                      displayWastage = bw.toFixed(2);
+                      if (batchOutcome > 0) {
+                        wastagePercentage = ((bw / batchOutcome) * 100).toFixed(2) + '%';
+                      }
+                    } else if (batchOutcome && batchOutcome > 0) {
                       const wastage = totalTheoreticalYield > 0 ? (totalTheoreticalYield - batchOutcome) : 0;
                       const maxWastage = Math.max(0, wastage);
                       displayWastage = maxWastage.toFixed(2);
@@ -381,21 +424,31 @@ const ProductionReport = () => {
                         <td className="px-4 py-3 border-r border-[#E2E8F0] text-center text-[#64748B]">{(currentPage - 1) * entriesPerPage + index + 1}</td>
                         <td className="px-4 py-3 border-r border-[#E2E8F0] text-[#475569]">{p.date}</td>
                         <td className="px-4 py-3 border-r border-[#E2E8F0] font-bold text-[#1E293B]">{p.workName}</td>
-                        <td className="px-4 py-3 border-r border-[#E2E8F0] font-medium text-[#B91C1C]">{p.rawMaterial}</td>
+                        <td className="px-4 py-3 border-r border-[#E2E8F0] font-medium text-[#B91C1C] whitespace-normal max-w-xs">{p.rawMaterial}</td>
                         <td className="px-4 py-3 border-r border-[#E2E8F0] text-right font-bold text-[#B91C1C]">{p.intakeQuantity}</td>
-                        <td className="px-4 py-3 border-r border-[#E2E8F0] font-medium text-[#15803D]">{p.finishedProduct}</td>
+                        <td className="px-4 py-3 border-r border-[#E2E8F0] font-medium text-[#15803D] whitespace-normal max-w-xs">{p.finishedProduct}</td>
                         <td className="px-4 py-3 border-r border-[#E2E8F0] text-right font-bold text-[#15803D]">{batchOutcome > 0 ? batchOutcome : '-'}</td>
                         <td className="px-4 py-3 border-r border-[#E2E8F0] text-right font-bold text-orange-600">
                           {displayWastage} {displayWastage !== '-' && wastagePercentage !== '-' ? `(${wastagePercentage})` : ''}
                         </td>
                         <td className="px-4 py-3 text-center">
-                          <button
-                            onClick={() => setViewId(p.id)}
-                            className="p-1.5 bg-[#EBF5FF] text-[#3B82F6] hover:bg-[#3B82F6] hover:text-white rounded transition-colors"
-                            title="View Details"
-                          >
-                            <Eye size={16} />
-                          </button>
+                          {!p.isBatch ? (
+                            <button
+                              onClick={() => setViewId(p.id)}
+                              className="p-1.5 bg-[#EBF5FF] text-[#3B82F6] hover:bg-[#3B82F6] hover:text-white rounded transition-colors"
+                              title="View Details"
+                            >
+                              <Eye size={16} />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => navigate('/production')}
+                              className="p-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white rounded transition-colors"
+                              title="Open in Batch Production"
+                            >
+                              <Eye size={16} />
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );

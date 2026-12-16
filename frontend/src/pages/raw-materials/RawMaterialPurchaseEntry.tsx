@@ -164,17 +164,24 @@ const RawMaterialPurchaseEntry = () => {
     const newItems = [...items];
     newItems[index][field] = value;
 
+    if (field === 'rawMaterialId') {
+      const mat = rawMaterials.find((m: any) => m.id === Number(value));
+      if (mat && (!newItems[index].price || Number(newItems[index].price) === 0) && Number(mat.purchaseRate) > 0) {
+        newItems[index].price = String(mat.purchaseRate);
+      }
+    }
+
     if (field === 'widthMm' || field === 'lengthM') {
       const width = parseFloat(newItems[index].widthMm || '0');
       const length = parseFloat(newItems[index].lengthM || '0');
       newItems[index].sqM = (width / 1000) * length;
     }
 
-    if (field === 'widthMm' || field === 'lengthM' || field === 'quantity' || field === 'price') {
+    if (field === 'rawMaterialId' || field === 'widthMm' || field === 'lengthM' || field === 'quantity' || field === 'price') {
       const sqM = newItems[index].sqM || 0;
       const qty = parseFloat(newItems[index].quantity || '0');
       const price = parseFloat(newItems[index].price || '0');
-      newItems[index].amount = sqM * qty * price;
+      newItems[index].amount = sqM > 0 ? sqM * qty * price : qty * price;
     }
 
     setItems(newItems);
@@ -332,7 +339,7 @@ const RawMaterialPurchaseEntry = () => {
     const sqM = (width / 1000) * length;
     const qty = parseFloat(editForm.quantity || '0');
     const price = parseFloat(editForm.price || '0');
-    const amount = sqM * qty * price;
+    const amount = sqM > 0 ? sqM * qty * price : qty * price;
 
     const existingIndex = items.findIndex(i => Number(i.rawMaterialId) === Number(editingMaterial.id));
     const newItem = {
@@ -513,11 +520,11 @@ const RawMaterialPurchaseEntry = () => {
               <tr className="bg-[#1E293B] text-white">
                 <th className="px-2 py-2.5 text-center text-[12px] font-medium border border-[#334155] w-10">#</th>
                 <th className="px-3 py-2.5 text-left text-[12px] font-medium border border-[#334155]">Raw Material (Searchable)</th>
-                <th className="px-2 py-2.5 text-center text-[12px] font-medium border border-[#334155] w-24">Width (MM)</th>
-                <th className="px-2 py-2.5 text-center text-[12px] font-medium border border-[#334155] w-24">Length (M)</th>
+                <th className="px-2 py-2.5 text-center text-[12px] font-medium border border-[#334155] w-24">Width (MM) <span className="text-[10px] opacity-60">Opt</span></th>
+                <th className="px-2 py-2.5 text-center text-[12px] font-medium border border-[#334155] w-24">Length (M) <span className="text-[10px] opacity-60">Opt</span></th>
                 <th className="px-2 py-2.5 text-center text-[12px] font-bold border border-[#334155] w-28 bg-[#334155] text-green-300 tracking-wide">SQ.M</th>
-                <th className="px-2 py-2.5 text-center text-[12px] font-medium border border-[#334155] w-20">Qty (Rolls)</th>
-                <th className="px-2 py-2.5 text-center text-[12px] font-medium border border-[#334155] w-28">Price / Sq.M</th>
+                <th className="px-2 py-2.5 text-center text-[12px] font-medium border border-[#334155] w-24">Qty (Unit)</th>
+                <th className="px-2 py-2.5 text-center text-[12px] font-medium border border-[#334155] w-28">Rate / Unit</th>
                 <th className="px-3 py-2.5 text-right text-[12px] font-bold border border-[#334155] w-32 tracking-wide">AMOUNT</th>
                 <th className="px-2 py-2.5 text-center text-[12px] font-medium border border-[#334155] w-16">Action</th>
               </tr>
@@ -994,15 +1001,16 @@ const RawMaterialPurchaseEntry = () => {
               <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center justify-between">
                 <div>
                   <p className="text-[10px] uppercase font-bold text-emerald-800">Item Total Amount</p>
-                  <p className="text-xs text-emerald-600">Sq.M × Qty × Rate</p>
+                  <p className="text-xs text-emerald-600">{((parseFloat(editForm.widthMm || '0') / 1000) * parseFloat(editForm.lengthM || '0')) > 0 ? 'Sq.M × Qty × Rate' : 'Qty × Rate'}</p>
                 </div>
                 <div className="text-right">
                   <span className="text-lg font-black text-emerald-700">
-                    {formatCurrency(
-                      ((parseFloat(editForm.widthMm || '0') / 1000) * parseFloat(editForm.lengthM || '0')) *
-                      parseFloat(editForm.quantity || '0') *
-                      parseFloat(editForm.price || '0')
-                    )}
+                    {formatCurrency((() => {
+                      const sq = (parseFloat(editForm.widthMm || '0') / 1000) * parseFloat(editForm.lengthM || '0');
+                      const q = parseFloat(editForm.quantity || '0');
+                      const p = parseFloat(editForm.price || '0');
+                      return sq > 0 ? sq * q * p : q * p;
+                    })())}
                   </span>
                 </div>
               </div>

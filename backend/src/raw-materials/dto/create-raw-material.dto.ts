@@ -11,6 +11,10 @@ export class CreateRawMaterialDto {
 
   @IsString()
   @IsOptional()
+  materialType?: string;
+
+  @IsString()
+  @IsOptional()
   hsnCode?: string;
 
   @IsInt()

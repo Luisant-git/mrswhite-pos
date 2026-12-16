@@ -1,12 +1,13 @@
-import { IsString, IsOptional, IsNumber, IsInt, Min, IsBoolean, IsArray } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsInt, Min, IsBoolean, IsArray, IsNotEmpty } from 'class-validator';
 
 export class CreateProductDto {
   @IsString()
+  @IsNotEmpty()
   name: string;
 
   @IsString()
-  @IsOptional()
-  code?: string;
+  @IsNotEmpty()
+  code: string;
 
   @IsString()
   @IsOptional()
@@ -71,6 +72,10 @@ export class CreateProductDto {
   @IsOptional()
   hsnCode?: string;
 
+  @IsString()
+  @IsOptional()
+  imageUrl?: string | null;
+
   @IsBoolean()
   @IsOptional()
   isManufacturingProduct?: boolean;
@@ -91,4 +96,35 @@ export class CreateProductDto {
   @IsNumber({}, { each: true })
   @IsOptional()
   rawMaterials?: number[];
+
+  @IsInt()
+  @IsOptional()
+  formulaId?: number | null;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(0)
+  packSize?: number | null;
+
+  @IsString()
+  @IsOptional()
+  packUnit?: string | null;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  bottlesPerBox?: number | null;
+
+  @IsString()
+  @IsOptional()
+  stockCountMode?: string;
+
+  @IsArray()
+  @IsOptional()
+  packagingMaterials?: {
+    rawMaterialId: number;
+    materialRole?: string;
+    basis?: string;
+    quantity?: number;
+  }[];
 }

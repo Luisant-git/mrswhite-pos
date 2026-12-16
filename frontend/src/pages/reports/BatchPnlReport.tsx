@@ -25,16 +25,39 @@ const BatchPnlReport = () => {
     queryFn: async () => (await api.get('/production')).data
   });
 
-  // Extract unique workNames
-  const uniqueBatches = Array.from(new Set(productions.map((p: any) => p.workName))).filter(Boolean);
-  const batchOptions = uniqueBatches.map(name => ({ label: String(name), value: String(name) }));
+  const { data: batches = [] } = useQuery({
+    queryKey: ['productionBatches'],
+    queryFn: async () => (await api.get('/production/batches')).data
+  });
+
+  // Extract unique batchNos and legacy workNames
+  const uniqueBatchKeys = Array.from(
+    new Set([
+      ...batches.map((b: any) => b.batchNo),
+      ...productions.map((p: any) => p.workName),
+    ]),
+  ).filter(Boolean);
+  const batchOptions = uniqueBatchKeys.map(name => {
+    const matchedBatch = batches.find((b: any) => b.batchNo === name);
+    return {
+      label: matchedBatch ? `${matchedBatch.batchNo} — ${matchedBatch.bulkProductName} (${matchedBatch.workName})` : String(name),
+      value: String(name),
+    };
+  });
 
   // Filter products based on selected batch
+  const selectedBatch = batches.find((b: any) => b.batchNo === workName);
   const batchProductions = productions.filter((p: any) => p.workName === workName);
-  const batchProductIds = Array.from(new Set(batchProductions.map((p: any) => p.finishedProductId)));
+  const batchProductIds = Array.from(
+    new Set([
+      ...batchProductions.map((p: any) => p.finishedProductId),
+      ...(selectedBatch?.finishedProductId ? [selectedBatch.finishedProductId] : []),
+      ...(selectedBatch?.packagingEntries?.flatMap((pe: any) => pe.items?.map((it: any) => it.productId) || []) || []),
+    ]),
+  );
   const availableProducts = workName
     ? products.filter((p: any) => batchProductIds.includes(p.id))
-    : products.filter((p: any) => p.isManufacturingProduct);
+    : products.filter((p: any) => p.isManufacturingProduct || p.packSize);
 
   useEffect(() => {
     if (workName && availableProducts.length === 1) {

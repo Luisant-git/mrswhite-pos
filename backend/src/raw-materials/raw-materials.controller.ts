@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Query } from '@nestjs/common';
 import { RawMaterialsService } from './raw-materials.service';
 import { CreateRawMaterialDto } from './dto/create-raw-material.dto';
 
@@ -12,12 +12,12 @@ export class RawMaterialsController {
   }
 
   @Get()
-  findAll() {
-    return this.rawMaterialsService.findAll();
+  findAll(@Query('materialType') materialType?: string) {
+    return this.rawMaterialsService.findAll(materialType);
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateRawMaterialDto: CreateRawMaterialDto) {
+  update(@Param('id') id: string, @Body() updateRawMaterialDto: Partial<CreateRawMaterialDto>) {
     return this.rawMaterialsService.update(+id, updateRawMaterialDto);
   }
 

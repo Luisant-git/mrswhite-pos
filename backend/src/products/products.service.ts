@@ -8,28 +8,46 @@ export class ProductsService {
   constructor(private prisma: PrismaService) {}
 
   async create(createProductDto: CreateProductDto) {
-    const { rawMaterials, ...productData } = createProductDto;
+    const { rawMaterials, packagingMaterials, ...productData } = createProductDto;
     const trimmedCode = (productData.code || '').trim();
-    const resolvedCode = trimmedCode || (await this.getNextCode()).code;
+    if (!trimmedCode) {
+      throw new BadRequestException('Product code is required.');
+    }
+    const normalizedImageUrl = productData.imageUrl ? String(productData.imageUrl).trim() : null;
 
     try {
       return await this.prisma.product.create({
         data: {
           ...productData,
-          code: resolvedCode,
+          code: trimmedCode,
+          imageUrl: normalizedImageUrl,
           rawMaterials: rawMaterials && rawMaterials.length > 0 ? {
             create: rawMaterials.map(rmId => ({
               rawMaterialId: rmId
             }))
-          } : undefined
+          } : undefined,
+          packagingMaterials: packagingMaterials && packagingMaterials.length > 0 ? {
+            create: packagingMaterials
+              .filter(pm => pm.rawMaterialId > 0)
+              .map(pm => ({
+                rawMaterialId: Number(pm.rawMaterialId),
+                materialRole: pm.materialRole || 'BOTTLE',
+                basis: pm.basis || 'PER_BOTTLE',
+                quantity: pm.quantity ?? 1,
+              }))
+          } : undefined,
         },
         include: {
-          rawMaterials: true
+          rawMaterials: true,
+          formula: true,
+          packagingMaterials: {
+            include: { rawMaterial: { include: { unit: true } } }
+          }
         }
       });
     } catch (error: any) {
       if (error?.code === 'P2002') {
-        throw new BadRequestException(`Product code "${resolvedCode}" already exists.`);
+        throw new BadRequestException(`Product code "${trimmedCode}" already exists.`);
       }
       throw error;
     }
@@ -80,6 +98,14 @@ export class ProductsService {
           include: {
             rawMaterial: true
           }
+        },
+        formula: true,
+        packagingMaterials: {
+          include: {
+            rawMaterial: {
+              include: { unit: true }
+            }
+          }
         }
       },
     });
@@ -97,6 +123,14 @@ export class ProductsService {
           include: {
             rawMaterial: true
           }
+        },
+        formula: true,
+        packagingMaterials: {
+          include: {
+            rawMaterial: {
+              include: { unit: true }
+            }
+          }
         }
       },
     });
@@ -109,17 +143,26 @@ export class ProductsService {
   }
 
   async update(id: number, updateProductDto: UpdateProductDto) {
-    const { rawMaterials, ...productData } = updateProductDto as any;
+    const { rawMaterials, packagingMaterials, ...productData } = updateProductDto as any;
     if (productData.code !== undefined) {
       productData.code = String(productData.code).trim();
       if (!productData.code) {
         throw new BadRequestException('Product code cannot be empty.');
       }
     }
+    if (productData.imageUrl !== undefined) {
+      productData.imageUrl = productData.imageUrl ? String(productData.imageUrl).trim() : null;
+    }
 
     // If rawMaterials is provided, we need to delete existing and recreate
     if (rawMaterials !== undefined) {
       await this.prisma.productRawMaterial.deleteMany({
+        where: { productId: id }
+      });
+    }
+
+    if (packagingMaterials !== undefined) {
+      await this.prisma.productPackagingMaterial.deleteMany({
         where: { productId: id }
       });
     }
@@ -135,10 +178,26 @@ export class ProductsService {
                 rawMaterialId: rmId
               }))
             }
+          } : {}),
+          ...(packagingMaterials !== undefined ? {
+            packagingMaterials: {
+              create: packagingMaterials
+                .filter((pm: any) => Number(pm.rawMaterialId) > 0)
+                .map((pm: any) => ({
+                  rawMaterialId: Number(pm.rawMaterialId),
+                  materialRole: pm.materialRole || 'BOTTLE',
+                  basis: pm.basis || 'PER_BOTTLE',
+                  quantity: pm.quantity ?? 1,
+                }))
+            }
           } : {})
         },
         include: {
-          rawMaterials: true
+          rawMaterials: true,
+          formula: true,
+          packagingMaterials: {
+            include: { rawMaterial: { include: { unit: true } } }
+          }
         }
       });
     } catch (error: any) {

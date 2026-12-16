@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Edit, Trash2, CheckCircle, Package, Grid, Maximize, Minimize, Eye, X, Upload, Download, Plus } from 'lucide-react';
+import { Edit, Trash2, CheckCircle, Package, Grid, Maximize, Minimize, Eye, X, Upload, Download, Plus, PlusCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -10,12 +10,15 @@ import DeleteConfirmationModal from '../../components/DeleteConfirmationModal';
 import api from '../../services/api';
 import { useSettings } from '../../contexts/SettingsContext';
 import LeaveConfirmModal from '../../components/LeaveConfirmModal';
+import { ProductImageUpload, ProductImageThumb } from '../../components/ProductImageUpload';
 import { useNavigate } from 'react-router-dom';
 import Select from 'react-select';
+import { PACK_UNITS, parsePackFromProductName } from '../../utils/packagingUnits';
 
 const productSchema = z.object({
-  code: z.string().min(1, 'Product Code is required'),
+  code: z.string().trim().min(1, 'Product Code is required'),
   name: z.string().min(1, 'Product Name is required'),
+  imageUrl: z.string().optional().nullable(),
   categoryId: z.string().optional(),
   brandId: z.string().optional(),
   unitId: z.string().min(1, 'Unit is required'),
@@ -28,10 +31,15 @@ const productSchema = z.object({
   hsnCode: z.string().optional(),
   minStock: z.coerce.number().min(0).default(0),    // Min Qty (Alert)
   reorderLevel: z.coerce.number().min(0).default(0),
-  sqM: z.coerce.number({ message: 'Required' }).min(0.001, 'Required'),
-  noOfLabels: z.coerce.number({ message: 'Required' }).min(1, 'Required'),
-  noOfUps: z.coerce.number({ message: 'Required' }).min(1, 'Required'),
+  sqM: z.coerce.number().optional().nullable(),
+  noOfLabels: z.coerce.number().optional().nullable(),
+  noOfUps: z.coerce.number().optional().nullable(),
   rawMaterials: z.array(z.number()).optional(),
+  formulaId: z.string().optional(),
+  packSize: z.coerce.number().optional().nullable(),
+  packUnit: z.string().optional(),
+  bottlesPerBox: z.coerce.number().optional().nullable(),
+  stockCountMode: z.string().default('BOTTLES'),
 });
 
 type ProductFormValues = z.infer<typeof productSchema>;
@@ -46,10 +54,17 @@ const Products = () => {
   
   const [filterCategory, setFilterCategory] = useState('');
   const [filterBrand, setFilterBrand] = useState('');
+  const [onlyMfgFilter, setOnlyMfgFilter] = useState(false);
+  const [showRollSpecs, setShowRollSpecs] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [packagingMats, setPackagingMats] = useState<{ rawMaterialId: number; materialRole: string; basis: string; quantity: number }[]>([
+    { rawMaterialId: 0, materialRole: 'BOTTLE', basis: 'PER_BOTTLE', quantity: 1 },
+    { rawMaterialId: 0, materialRole: 'BOX', basis: 'PER_BOX', quantity: 1 },
+  ]);
   const [isFullTable, setIsFullTable] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<any>(null);
   const [viewProduct, setViewProduct] = useState<any>(null);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [importPreview, setImportPreview] = useState<any[] | null>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [importProgress, setImportProgress] = useState(0);
@@ -130,11 +145,12 @@ const Products = () => {
     XLSX.writeFile(wb, 'import_error_report.xlsx');
   };
 
-  const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<ProductFormValues>({
+  const { register, handleSubmit, reset, setValue, watch, setError, formState: { errors } } = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema) as any,
     defaultValues: {
       code: '',
       name: '',
+      imageUrl: '',
       categoryId: '',
       brandId: '',
       unitId: '',
@@ -151,6 +167,11 @@ const Products = () => {
       noOfLabels: '' as any,
       noOfUps: '' as any,
       rawMaterials: [],
+      formulaId: '',
+      packSize: '' as any,
+      packUnit: 'ML',
+      bottlesPerBox: 20 as any,
+      stockCountMode: 'BOTTLES',
     }
   });
 
@@ -162,11 +183,12 @@ const Products = () => {
   const { data: suppliers = [] } = useQuery({ queryKey: ['suppliers'], queryFn: async () => (await api.get('/suppliers')).data });
   const { data: taxes = [] } = useQuery({ queryKey: ['taxes'], queryFn: async () => (await api.get('/taxes')).data, enabled: !!settings?.enableTax });
   const { data: rawMaterialsData = [] } = useQuery({ queryKey: ['rawMaterials'], queryFn: async () => (await api.get('/raw-materials')).data });
+  const { data: formulas = [] } = useQuery({ queryKey: ['manufacturingFormulas'], queryFn: async () => (await api.get('/manufacturing-formulas')).data });
 
-  // Fetch Products
+  // Fetch All Products so existing products can also have Pack Rules & Formulas configured
   const { data: products = [], isLoading } = useQuery({ 
     queryKey: ['manufacturingProducts'], 
-    queryFn: async () => (await api.get('/products?isManufacturingProduct=true')).data 
+    queryFn: async () => (await api.get('/products')).data 
   });
 
   const { data: nextCodeData } = useQuery({
@@ -184,7 +206,7 @@ const Products = () => {
     try {
       const res = await api.get('/products/next-code');
       if (res.data && res.data.code) {
-        setValue('code', res.data.code);
+        setValue('code', res.data.code, { shouldValidate: true });
       }
     } catch (err) {
       console.error(err);
@@ -192,7 +214,8 @@ const Products = () => {
   };
 
   const filteredProducts = products.filter((p: any) => {
-    if (filterCategory && p.categoryId.toString() !== filterCategory) return false;
+    if (onlyMfgFilter && !p.isManufacturingProduct && !p.packSize && !p.formulaId) return false;
+    if (filterCategory && p.categoryId?.toString() !== filterCategory) return false;
     if (filterBrand && p.brandId?.toString() !== filterBrand) return false;
     if (searchTerm && !p.name.toLowerCase().includes(searchTerm.toLowerCase()) && !p.code.toLowerCase().includes(searchTerm.toLowerCase())) return false;
     return true;
@@ -200,14 +223,40 @@ const Products = () => {
 
   const mutation = useMutation({
     mutationFn: async (data: ProductFormValues) => {
-      const payload = {
+      const trimmedCode = (data.code || '').trim();
+      if (!trimmedCode) {
+        throw new Error('Product Code is required');
+      }
+      const payload: any = {
         ...data,
+        code: trimmedCode,
         categoryId: data.categoryId ? parseInt(data.categoryId) : undefined,
         brandId: data.brandId ? parseInt(data.brandId) : undefined,
         unitId: parseInt(data.unitId || '0'),
         supplierId: data.supplierId ? parseInt(data.supplierId) : undefined,
+        formulaId: data.formulaId ? parseInt(data.formulaId) : null,
+        packSize: data.packSize ? Number(data.packSize) : null,
+        packUnit: data.packUnit || null,
+        bottlesPerBox: data.bottlesPerBox ? Number(data.bottlesPerBox) : null,
+        stockCountMode: data.stockCountMode || 'BOTTLES',
+        sqM: data.sqM ? Number(data.sqM) : null,
+        noOfLabels: data.noOfLabels ? Number(data.noOfLabels) : null,
+        noOfUps: data.noOfUps ? Number(data.noOfUps) : null,
+        packagingMaterials: packagingMats
+          .filter(pm => pm.rawMaterialId > 0)
+          .map(pm => ({
+            rawMaterialId: Number(pm.rawMaterialId),
+            materialRole: pm.materialRole,
+            basis: pm.basis,
+            quantity: Number(pm.quantity || 1),
+          })),
         isManufacturingProduct: true,
       };
+      if (settings?.enableMfgProductImage) {
+        payload.imageUrl = data.imageUrl ? data.imageUrl.trim() : null;
+      } else {
+        delete payload.imageUrl;
+      }
       
       if (editingId) {
         return api.patch(`/products/${editingId}`, payload);
@@ -216,9 +265,14 @@ const Products = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['manufacturingProducts'] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
       queryClient.invalidateQueries({ queryKey: ['nextProductCode'] });
       toast.success(editingId ? 'Product updated successfully!' : 'Product added successfully!');
       reset();
+      setPackagingMats([
+        { rawMaterialId: 0, materialRole: 'BOTTLE', basis: 'PER_BOTTLE', quantity: 1 },
+        { rawMaterialId: 0, materialRole: 'BOX', basis: 'PER_BOX', quantity: 1 },
+      ]);
       setEditingId(null);
       setIsMobileDrawerOpen(false);
     },
@@ -243,7 +297,21 @@ const Products = () => {
   });
 
   const onSubmit = (data: ProductFormValues) => {
-    mutation.mutate(data);
+    const trimmedCode = (data.code || '').trim();
+    if (!trimmedCode) {
+      setError('code', { type: 'manual', message: 'Product Code is required' });
+      toast.error('Product Code is required');
+      return;
+    }
+    const duplicate = products.find(
+      (p: any) => p.code?.trim().toLowerCase() === trimmedCode.toLowerCase() && p.id !== editingId
+    );
+    if (duplicate) {
+      setError('code', { type: 'manual', message: `Product Code "${trimmedCode}" already exists` });
+      toast.error(`Product Code "${trimmedCode}" already exists`);
+      return;
+    }
+    mutation.mutate({ ...data, code: trimmedCode });
   };
 
   const onFormError = (errors: any) => {
@@ -268,6 +336,7 @@ const Products = () => {
     reset({
       code: '',
       name: '',
+      imageUrl: '',
       categoryId: '',
       brandId: '',
       unitId: '',
@@ -284,7 +353,16 @@ const Products = () => {
       noOfLabels: '' as any,
       noOfUps: '' as any,
       rawMaterials: [],
+      formulaId: '',
+      packSize: '' as any,
+      packUnit: 'ML',
+      bottlesPerBox: 20 as any,
+      stockCountMode: 'BOTTLES',
     });
+    setPackagingMats([
+      { rawMaterialId: 0, materialRole: 'BOTTLE', basis: 'PER_BOTTLE', quantity: 1 },
+      { rawMaterialId: 0, materialRole: 'BOX', basis: 'PER_BOX', quantity: 1 },
+    ]);
     if (nextCodeData?.code) {
       setValue('code', nextCodeData.code);
     }
@@ -296,6 +374,7 @@ const Products = () => {
     setEditingId(product.id);
     setValue('code', product.code);
     setValue('name', product.name);
+    setValue('imageUrl', product.imageUrl || '');
     setValue('categoryId', product.categoryId ? product.categoryId.toString() : '');
     setValue('brandId', product.brandId ? product.brandId.toString() : '');
     setValue('unitId', product.unitId ? product.unitId.toString() : '');
@@ -312,6 +391,27 @@ const Products = () => {
     setValue('noOfLabels', product.noOfLabels || ('' as any));
     setValue('noOfUps', product.noOfUps || ('' as any));
     setValue('rawMaterials', product.rawMaterials?.map((rm: any) => rm.rawMaterialId) || []);
+    const parsed = parsePackFromProductName(product.name);
+    setValue('formulaId', product.formulaId ? String(product.formulaId) : '');
+    setValue('packSize', product.packSize ? Number(product.packSize) : (parsed.packSize as any));
+    setValue('packUnit', product.packUnit || parsed.packUnit || 'ML');
+    setValue('bottlesPerBox', product.bottlesPerBox || 20);
+    setValue('stockCountMode', product.stockCountMode || 'BOTTLES');
+    if (product.packagingMaterials?.length > 0) {
+      setPackagingMats(
+        product.packagingMaterials.map((pm: any) => ({
+          rawMaterialId: pm.rawMaterialId,
+          materialRole: pm.materialRole || 'BOTTLE',
+          basis: pm.basis || 'PER_BOTTLE',
+          quantity: Number(pm.quantity || 1),
+        })),
+      );
+    } else {
+      setPackagingMats([
+        { rawMaterialId: 0, materialRole: 'BOTTLE', basis: 'PER_BOTTLE', quantity: 1 },
+        { rawMaterialId: 0, materialRole: 'BOX', basis: 'PER_BOX', quantity: 1 },
+      ]);
+    }
     setIsMobileDrawerOpen(true);
   };
 
@@ -385,7 +485,7 @@ const Products = () => {
                 type="text" 
                 readOnly
                 placeholder="Code"
-                className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px] bg-gray-100"
+                className={`w-full px-3 py-1.5 border ${errors.code ? 'border-red-500' : 'border-[#ccc]'} rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px] bg-gray-100`}
               />
               {errors.code && <span className="text-red-500 text-xs mt-1 block">{errors.code.message}</span>}
             </div>
@@ -407,48 +507,203 @@ const Products = () => {
             <input 
               {...register('name')}
               type="text" 
-              placeholder="Full item description"
+              placeholder="e.g. TC 250 ML, FLOOR CLEANER 500 ML"
+              onBlur={(e) => {
+                if (!watch('packSize')) {
+                  const parsed = parsePackFromProductName(e.target.value);
+                  if (parsed.packSize) {
+                    setValue('packSize', parsed.packSize as any);
+                    setValue('packUnit', parsed.packUnit);
+                  }
+                }
+              }}
               className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px]"
             />
             {errors.name && <span className="text-red-500 text-xs mt-1 block">{errors.name.message}</span>}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[12px] font-bold text-[#1F2937] mb-1">Product Sq.M *</label>
-              <input 
-                {...register('sqM')}
-                type="number"
-                step="any"
-                placeholder="0.00"
-                className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px]"
-              />
-              {errors.sqM && <span className="text-red-500 text-xs mt-1 block">{errors.sqM.message}</span>}
+          {settings?.enableMfgProductImage && (
+            <ProductImageUpload
+              value={watch('imageUrl')}
+              onChange={(url) => setValue('imageUrl', url, { shouldDirty: true })}
+              onUploadingChange={setIsUploadingImage}
+            />
+          )}
+
+          {/* Packaging & Bulk Formula Config */}
+          <div className="bg-emerald-50/70 border border-emerald-200 rounded-md p-3 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-[12px] text-emerald-900 uppercase">Bottle & Box Packaging Rule</h3>
+              <button
+                type="button"
+                onClick={() => setShowRollSpecs(!showRollSpecs)}
+                className="text-[10px] font-bold text-gray-500 hover:text-gray-800 underline"
+              >
+                {showRollSpecs ? 'Hide Roll Specs' : 'Roll/Sq.M Specs'}
+              </button>
             </div>
+
             <div>
-              <label className="block text-[12px] font-bold text-[#1F2937] mb-1">No of UPS *</label>
-              <input 
-                {...register('noOfUps')}
-                type="number"
-                placeholder="0"
-                className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px]"
-              />
-              {errors.noOfUps && <span className="text-red-500 text-xs mt-1 block">{errors.noOfUps.message}</span>}
+              <label className="block text-[11px] font-bold text-emerald-900 mb-1">Bulk Formula / Liquid Group</label>
+              <select
+                {...register('formulaId')}
+                className="w-full px-2.5 py-1.5 border border-emerald-300 rounded text-[12px] bg-white font-semibold outline-none focus:border-emerald-500"
+              >
+                <option value="">-- Optional / Link Bulk Formula (e.g. TC) --</option>
+                {formulas.map((f: any) => (
+                  <option key={f.id} value={f.id}>{f.name} ({f.bulkUnit})</option>
+                ))}
+              </select>
             </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">Pack Size</label>
+                <input
+                  {...register('packSize')}
+                  type="number"
+                  step="any"
+                  min="0"
+                  placeholder="250"
+                  className="w-full px-2 py-1.5 border border-gray-300 rounded text-[13px] bg-white text-right font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">Pack Unit</label>
+                <select
+                  {...register('packUnit')}
+                  className="w-full px-2 py-1.5 border border-gray-300 rounded text-[12px] bg-white font-bold"
+                >
+                  {PACK_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">Bottles / Box</label>
+                <input
+                  {...register('bottlesPerBox')}
+                  type="number"
+                  min="1"
+                  placeholder="20"
+                  className="w-full px-2 py-1.5 border border-gray-300 rounded text-[13px] bg-white text-right font-bold"
+                />
+              </div>
+            </div>
+
             <div>
-              <label className="block text-[12px] font-bold text-[#1F2937] mb-1">No of Labels *</label>
-              <input 
-                {...register('noOfLabels')}
-                type="number"
-                placeholder="0"
-                className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px]"
-              />
-              {errors.noOfLabels && <span className="text-red-500 text-xs mt-1 block">{errors.noOfLabels.message}</span>}
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Stock Added When Packaged</label>
+              <select
+                {...register('stockCountMode')}
+                className="w-full px-2.5 py-1.5 border border-gray-300 rounded text-[12px] bg-white font-semibold"
+              >
+                <option value="BOTTLES">Count POS Stock in Bottles / Pcs</option>
+                <option value="BOXES">Count POS Stock in Boxes</option>
+              </select>
+            </div>
+
+            {/* Bottle, Box & Packing Raw Materials */}
+            <div className="pt-1 border-t border-emerald-200 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-emerald-900">Bottle & Box Raw Materials</span>
+                <button
+                  type="button"
+                  onClick={() => setPackagingMats([...packagingMats, { rawMaterialId: 0, materialRole: 'OTHER', basis: 'PER_BOTTLE', quantity: 1 }])}
+                  className="text-[10px] font-bold text-emerald-700 bg-white border border-emerald-300 px-2 py-0.5 rounded flex items-center gap-1"
+                >
+                  <PlusCircle size={11} /> Add Material
+                </button>
+              </div>
+              {packagingMats.map((pm, idx) => (
+                <div key={idx} className="grid grid-cols-12 gap-1.5 items-center bg-white p-1.5 rounded border border-emerald-100">
+                  <select
+                    value={pm.materialRole}
+                    onChange={e => {
+                      const next = [...packagingMats];
+                      const role = e.target.value;
+                      next[idx] = { ...next[idx], materialRole: role, basis: role === 'BOX' ? 'PER_BOX' : 'PER_BOTTLE' };
+                      setPackagingMats(next);
+                    }}
+                    className="col-span-3 px-1 py-1 border border-gray-300 rounded text-[11px] font-bold"
+                  >
+                    <option value="BOTTLE">Bottle</option>
+                    <option value="BOX">Box</option>
+                    <option value="CAP">Cap</option>
+                    <option value="LABEL">Label</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                  <select
+                    value={pm.rawMaterialId}
+                    onChange={e => {
+                      const next = [...packagingMats];
+                      next[idx] = { ...next[idx], rawMaterialId: Number(e.target.value) };
+                      setPackagingMats(next);
+                    }}
+                    className="col-span-6 px-1.5 py-1 border border-gray-300 rounded text-[11px]"
+                  >
+                    <option value={0}>-- Select Raw Material --</option>
+                    {rawMaterialsData.map((rm: any) => (
+                      <option key={rm.id} value={rm.id}>[{rm.materialType || 'RAW'}] {rm.name}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0.01"
+                    value={pm.quantity}
+                    onChange={e => {
+                      const next = [...packagingMats];
+                      next[idx] = { ...next[idx], quantity: parseFloat(e.target.value || '1') };
+                      setPackagingMats(next);
+                    }}
+                    title={pm.basis === 'PER_BOX' ? 'Qty per Box' : 'Qty per Bottle'}
+                    className="col-span-2 px-1.5 py-1 border border-gray-300 rounded text-[11px] text-right font-bold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setPackagingMats(packagingMats.filter((_, i) => i !== idx))}
+                    className="col-span-1 text-red-500 flex justify-center"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
 
+          {showRollSpecs && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 bg-gray-50 p-2 rounded border border-gray-200">
+              <div>
+                <label className="block text-[11px] font-bold text-[#1F2937] mb-1">Product Sq.M</label>
+                <input
+                  {...register('sqM')}
+                  type="number"
+                  step="any"
+                  placeholder="0.00"
+                  className="w-full px-2 py-1 border border-[#ccc] rounded text-[12px]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#1F2937] mb-1">No of UPS</label>
+                <input
+                  {...register('noOfUps')}
+                  type="number"
+                  placeholder="0"
+                  className="w-full px-2 py-1 border border-[#ccc] rounded text-[12px]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#1F2937] mb-1">No of Labels</label>
+                <input
+                  {...register('noOfLabels')}
+                  type="number"
+                  placeholder="0"
+                  className="w-full px-2 py-1 border border-[#ccc] rounded text-[12px]"
+                />
+              </div>
+            </div>
+          )}
+
           <div className="mb-1 relative z-50">
-            <label className="block text-[12px] font-bold text-[#1F2937] mb-1">Raw Materials *</label>
+            <label className="block text-[12px] font-bold text-[#1F2937] mb-1">Additional Raw Materials (Optional)</label>
             <Select
               isMulti
               options={rawMaterialsData.map((rm: any) => ({ value: rm.id, label: rm.name + ' (' + rm.code + ')' }))}
@@ -623,8 +878,8 @@ const Products = () => {
 
           <button 
             type="submit" 
-            disabled={mutation.isPending}
-            className="w-full bg-[#16A34A] hover:bg-[#15803D] text-white font-bold py-2.5 rounded flex justify-center items-center gap-2 transition-colors"
+            disabled={mutation.isPending || isUploadingImage}
+            className="w-full bg-[#16A34A] hover:bg-[#15803D] text-white font-bold py-2.5 rounded flex justify-center items-center gap-2 transition-colors disabled:opacity-50"
           >
             <CheckCircle size={16} />
             {editingId ? 'UPDATE PRODUCT' : 'SAVE PRODUCT (F10)'}
@@ -706,10 +961,16 @@ const Products = () => {
               />
             </div>
             <button type="button" 
-              onClick={() => { setFilterCategory(''); setFilterBrand(''); setSearchTerm(''); }}
+              onClick={() => { setFilterCategory(''); setFilterBrand(''); setSearchTerm(''); setOnlyMfgFilter(false); }}
               className="px-3 py-1.5 border border-[#ccc] rounded bg-white text-gray-700 text-[12px] font-bold hover:bg-gray-100"
             >
               Reset
+            </button>
+            <button type="button"
+              onClick={() => setOnlyMfgFilter(!onlyMfgFilter)}
+              className={`px-3 py-1.5 border rounded text-[12px] font-bold ${onlyMfgFilter ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-300'}`}
+            >
+              {onlyMfgFilter ? 'Mfg Only' : 'All Products'}
             </button>
             <button type="button" onClick={handleDownloadTemplate} className="px-3 py-1.5 border border-[#16A34A] rounded bg-white text-[#16A34A] text-[12px] font-bold hover:bg-green-50 flex items-center gap-1">
               <Download size={13} /> Template
@@ -729,8 +990,10 @@ const Products = () => {
             <thead>
               <tr className="bg-[#2A2A2A] text-white font-bold">
                 <th className="px-3 py-2 border-r border-[#444] text-center w-8">#</th>
+                {settings?.enableMfgProductImage && <th className="px-3 py-2 border-r border-[#444] text-center w-14">Image</th>}
                 <th className="px-3 py-2 border-r border-[#444]">Code</th>
                 <th className="px-3 py-2 border-r border-[#444] whitespace-normal min-w-[200px] max-w-[300px]">Product Description</th>
+                <th className="px-3 py-2 border-r border-[#444]">Pack / Formula Rule</th>
                 <th className="px-3 py-2 border-r border-[#444]">Category</th>
                 <th className="px-3 py-2 border-r border-[#444]">Brand</th>
                 <th className="px-3 py-2 border-r border-[#444] text-center">Stock</th>
@@ -743,18 +1006,48 @@ const Products = () => {
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={12} className="text-center p-4">Loading...</td></tr>
+                <tr><td colSpan={13} className="text-center p-4">Loading...</td></tr>
               ) : filteredProducts.length === 0 ? (
-                <tr><td colSpan={12} className="text-center p-4">No products found.</td></tr>
+                <tr><td colSpan={13} className="text-center p-4">No products found.</td></tr>
               ) : (
                 filteredProducts.map((product: any, index: number) => (
                   <tr key={product.id} className={`border-b border-[#E5E7EB] ${index % 2 === 0 ? 'bg-white' : 'bg-[#F9F9F9]'} hover:bg-blue-50`}>
                     <td data-label="#" className="px-3 py-2.5 border-r border-[#E5E7EB] text-center font-bold text-gray-700">{index + 1}</td>
+                    {settings?.enableMfgProductImage && (
+                      <td data-label="Image" className="px-2 py-1.5 border-r border-[#E5E7EB] text-center">
+                        <ProductImageThumb
+                          src={product.imageUrl}
+                          name={product.name}
+                          onClick={() => setViewProduct(product)}
+                        />
+                      </td>
+                    )}
                     <td data-label="Code" className="px-3 py-2.5 border-r border-[#E5E7EB] font-bold text-[#3B82F6]">{product.code}</td>
                     <td data-label="Product Description" className="px-3 py-2.5 border-r border-[#E5E7EB] font-bold text-[#1F2937]">
                       <div className="whitespace-normal min-w-[150px] max-w-[250px] break-words">
                         {product.name}
                       </div>
+                    </td>
+                    <td data-label="Pack Rule" className="px-3 py-2.5 border-r border-[#E5E7EB]">
+                      {product.packSize ? (
+                        <div className="flex flex-wrap gap-1">
+                          <span className="text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200 px-1.5 py-0.5 rounded">
+                            {Number(product.packSize)} {product.packUnit || 'ML'}
+                          </span>
+                          {product.bottlesPerBox && (
+                            <span className="text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded">
+                              {product.bottlesPerBox}/Box
+                            </span>
+                          )}
+                          {product.formula?.name && (
+                            <span className="text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 px-1.5 py-0.5 rounded">
+                              {product.formula.name}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-[10px] text-gray-400 italic">Click Edit to set</span>
+                      )}
                     </td>
                     <td data-label="Category" className="px-3 py-2.5 border-r border-[#E5E7EB]">
                       <span className="text-[10px] font-bold text-[#16A34A] uppercase bg-[#DCFCE7] px-2 py-0.5 rounded">{product.category?.name || '-'}</span>
@@ -904,6 +1197,15 @@ const Products = () => {
               <button onClick={() => setViewProduct(null)} className="hover:text-red-300 transition-colors"><X size={18} /></button>
             </div>
             <div className="p-5 grid grid-cols-2 gap-3 text-[13px]">
+              {settings?.enableMfgProductImage && viewProduct.imageUrl && (
+                <div className="col-span-2 flex justify-center bg-slate-50 rounded p-3 border border-slate-200">
+                  <img
+                    src={viewProduct.imageUrl}
+                    alt={viewProduct.name}
+                    className="max-h-40 object-contain rounded"
+                  />
+                </div>
+              )}
               {[
                 ['Code', viewProduct.code],
                 ['Unit', viewProduct.unit?.name || '-'],

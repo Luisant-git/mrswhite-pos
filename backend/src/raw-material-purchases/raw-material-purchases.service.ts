@@ -45,12 +45,15 @@ export class RawMaterialPurchasesService {
         include: { items: true }
       });
 
-      // 2. Update Stock
+      // 2. Update Stock & latest purchase rate
       for (const item of items) {
-        // Find existing product to calculate balance
+        const updateData: any = { currentStock: { increment: item.quantity } };
+        if (Number(item.price) > 0) {
+          updateData.purchaseRate = item.price;
+        }
         await tx.rawMaterial.update({
           where: { id: item.rawMaterialId },
-          data: { currentStock: { increment: item.quantity } },
+          data: updateData,
         });
       }
 

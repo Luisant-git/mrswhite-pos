@@ -11,9 +11,23 @@ import api from '../../services/api';
 import { useSettings } from '../../contexts/SettingsContext';
 import { useNavigate } from 'react-router-dom';
 
+const MATERIAL_TYPES = [
+  { value: 'CHEMICAL', label: 'Chemical / Liquid', badge: 'bg-blue-100 text-blue-800 border-blue-200' },
+  { value: 'BOTTLE', label: 'Empty Bottle / Container', badge: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+  { value: 'BOX', label: 'Carton / Box', badge: 'bg-amber-100 text-amber-800 border-amber-200' },
+  { value: 'CAP', label: 'Cap / Nozzle', badge: 'bg-purple-100 text-purple-800 border-purple-200' },
+  { value: 'LABEL', label: 'Label / Sticker', badge: 'bg-pink-100 text-pink-800 border-pink-200' },
+  { value: 'OTHER', label: 'Other Packing / Raw', badge: 'bg-gray-100 text-gray-800 border-gray-200' },
+];
+
+const getMaterialTypeBadge = (type?: string) => {
+  return MATERIAL_TYPES.find(t => t.value === type) || MATERIAL_TYPES[0];
+};
+
 const rawMaterialSchema = z.object({
   code: z.string().min(1, 'Code is required'),
   name: z.string().min(1, 'Name is required'),
+  materialType: z.string().default('CHEMICAL'),
   unitId: z.string().min(1, 'Unit is required'),
   hsnCode: z.string().optional(),
   currentStock: z.coerce.number().min(0).default(0),
@@ -26,6 +40,7 @@ const RawMaterialMaster = () => {
   const queryClient = useQueryClient();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [filterType, setFilterType] = useState('ALL');
   const [isFullTable, setIsFullTable] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<any>(null);
@@ -35,6 +50,7 @@ const RawMaterialMaster = () => {
     defaultValues: {
       code: '',
       name: '',
+      materialType: 'CHEMICAL',
       unitId: '',
       hsnCode: '',
       currentStock: '' as any,
@@ -85,6 +101,7 @@ const RawMaterialMaster = () => {
   }, [itemToDelete, isLeaveModalOpen, isMobileDrawerOpen, navigate, rawMaterials]);
 
   const filteredMaterials = rawMaterials.filter((m: any) => {
+    if (filterType !== 'ALL' && (m.materialType || 'CHEMICAL') !== filterType) return false;
     if (searchTerm && !m.name.toLowerCase().includes(searchTerm.toLowerCase()) && !m.code.toLowerCase().includes(searchTerm.toLowerCase())) return false;
     return true;
   });
@@ -144,6 +161,7 @@ const RawMaterialMaster = () => {
     reset({
       code: generateNextCode(),
       name: '',
+      materialType: 'CHEMICAL',
       unitId: '',
       hsnCode: '',
       currentStock: '' as any,
@@ -157,6 +175,7 @@ const RawMaterialMaster = () => {
     setEditingId(material.id);
     setValue('code', material.code);
     setValue('name', material.name);
+    setValue('materialType', material.materialType || 'CHEMICAL');
     setValue('unitId', material.unitId ? material.unitId.toString() : '');
     setValue('hsnCode', material.hsnCode || '');
     setValue('currentStock', Number(material.currentStock));
@@ -216,10 +235,22 @@ const RawMaterialMaster = () => {
             <input 
               {...register('name')}
               type="text" 
-              placeholder="Material name"
+              placeholder="e.g. Acid Slurry / 250ML Bottle / 250ML Box"
               className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px]"
             />
             {errors.name && <span className="text-red-500 text-xs mt-1 block">{errors.name.message}</span>}
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-bold text-[#1F2937] mb-1">Material Category / Type *</label>
+            <select
+              {...register('materialType')}
+              className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px] bg-white font-semibold"
+            >
+              {MATERIAL_TYPES.map(t => (
+                <option key={t.value} value={t.value}>{t.label}</option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -312,37 +343,62 @@ const RawMaterialMaster = () => {
           </div>
         </div>
         
-        <div className="p-3 border-b border-[#E6E9ED] grid grid-cols-1 md:grid-cols-2 gap-3 bg-[#F9F9F9] items-end">
-          <div className="flex-1">
-            <label className="block text-[12px] font-bold text-[#1F2937] mb-1">Search:</label>
-            <div className="relative">
-              <input 
-                type="text" 
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Filter by name / code..."
-                className="w-full px-3 py-1.5 border border-[#ccc] rounded outline-none text-[12px]"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <button type="button" 
-              onClick={() => setIsFullTable(!isFullTable)}
-              className="hidden xl:flex justify-center text-[#3B82F6] hover:bg-[#EFF6FF] px-3 py-1.5 rounded text-[12px] font-bold items-center gap-2 transition-colors border border-[#3B82F6]"
+        <div className="p-3 border-b border-[#E6E9ED] flex flex-col gap-2.5 bg-[#F9F9F9]">
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setFilterType('ALL')}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${filterType === 'ALL' ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-100'}`}
             >
-              {isFullTable ? <Minimize size={14} /> : <Maximize size={14} />}
-              <span>{isFullTable ? 'Show Form' : 'View Full Table'}</span>
+              All ({rawMaterials.length})
             </button>
+            {MATERIAL_TYPES.map(t => {
+              const count = rawMaterials.filter((m: any) => (m.materialType || 'CHEMICAL') === t.value).length;
+              return (
+                <button
+                  key={t.value}
+                  type="button"
+                  onClick={() => setFilterType(t.value)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${filterType === t.value ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-100'}`}
+                >
+                  {t.label.split(' / ')[0]} ({count})
+                </button>
+              );
+            })}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+            <div className="flex-1">
+              <label className="block text-[12px] font-bold text-[#1F2937] mb-1">Search:</label>
+              <div className="relative">
+                <input 
+                  type="text" 
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Filter by name / code..."
+                  className="w-full px-3 py-1.5 border border-[#ccc] rounded outline-none text-[12px] bg-white"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" 
+                onClick={() => setIsFullTable(!isFullTable)}
+                className="hidden xl:flex justify-center text-[#3B82F6] hover:bg-[#EFF6FF] px-3 py-1.5 rounded text-[12px] font-bold items-center gap-2 transition-colors border border-[#3B82F6] bg-white"
+              >
+                {isFullTable ? <Minimize size={14} /> : <Maximize size={14} />}
+                <span>{isFullTable ? 'Show Form' : 'View Full Table'}</span>
+              </button>
+            </div>
           </div>
         </div>
 
         <div className="flex-1 overflow-auto overflow-x-auto">
-          <table className="w-full text-left text-[12px] whitespace-nowrap min-w-[600px]">
+          <table className="w-full text-left text-[12px] whitespace-nowrap min-w-[650px]">
             <thead>
               <tr className="bg-[#2A2A2A] text-white font-bold">
                 <th className="px-3 py-2 border-r border-[#444] text-center w-8">#</th>
                 <th className="px-3 py-2 border-r border-[#444]">Code</th>
                 <th className="px-3 py-2 border-r border-[#444]">Material Name</th>
+                <th className="px-3 py-2 border-r border-[#444]">Type</th>
                 <th className="px-3 py-2 border-r border-[#444]">HSN Code</th>
                 <th className="px-3 py-2 border-r border-[#444] text-center">Unit</th>
                 <th className="px-3 py-2 border-r border-[#444] text-center">Stock</th>
@@ -352,15 +408,22 @@ const RawMaterialMaster = () => {
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={7} className="text-center p-4">Loading...</td></tr>
+                <tr><td colSpan={9} className="text-center p-4">Loading...</td></tr>
               ) : filteredMaterials.length === 0 ? (
-                <tr><td colSpan={7} className="text-center p-4">No materials found.</td></tr>
+                <tr><td colSpan={9} className="text-center p-4">No materials found.</td></tr>
               ) : (
-                filteredMaterials.map((material: any, index: number) => (
+                filteredMaterials.map((material: any, index: number) => {
+                  const typeMeta = getMaterialTypeBadge(material.materialType);
+                  return (
                   <tr key={material.id} className={`border-b border-[#E5E7EB] ${index % 2 === 0 ? 'bg-white' : 'bg-[#F9F9F9]'} hover:bg-blue-50`}>
                     <td className="px-3 py-2.5 border-r border-[#E5E7EB] text-center font-bold text-gray-700">{index + 1}</td>
                     <td className="px-3 py-2.5 border-r border-[#E5E7EB] font-bold text-[#3B82F6]">{material.code}</td>
                     <td className="px-3 py-2.5 border-r border-[#E5E7EB] font-bold text-[#1F2937]">{material.name}</td>
+                    <td className="px-3 py-2.5 border-r border-[#E5E7EB]">
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${typeMeta.badge}`}>
+                        {typeMeta.label.split(' / ')[0]}
+                      </span>
+                    </td>
                     <td className="px-3 py-2.5 border-r border-[#E5E7EB] text-gray-500">{material.hsnCode || '-'}</td>
                     <td className="px-3 py-2.5 border-r border-[#E5E7EB] text-center">{material.unit?.name || '-'}</td>
                     <td className="px-3 py-2.5 border-r border-[#E5E7EB] text-center font-bold text-green-700">{material.currentStock}</td>
@@ -382,7 +445,8 @@ const RawMaterialMaster = () => {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

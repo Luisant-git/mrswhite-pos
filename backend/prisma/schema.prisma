@@ -205,6 +205,7 @@ model Product {
   supplier   Supplier? @relation(fields: [supplierId], references: [id])
 
   hsnCode       String?
+  imageUrl      String?
   purchaseRate  Decimal @default(0)
   sellingRate   Decimal @default(0)
   wholesaleRate Decimal @default(0)
@@ -226,11 +227,20 @@ model Product {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  isManufacturingProduct Boolean              @default(false)
+  isManufacturingProduct Boolean                     @default(false)
   sqM                    Decimal?
   noOfLabels             Int?
   noOfUps                Int?
+  formulaId              Int?
+  formula                ManufacturingFormula?       @relation(fields: [formulaId], references: [id], onDelete: SetNull)
+  packSize               Decimal?
+  packUnit               String?
+  bottlesPerBox          Int?
+  stockCountMode         String                      @default("BOTTLES") // "BOTTLES" | "BOXES"
   rawMaterials           ProductRawMaterial[]
+  packagingMaterials     ProductPackagingMaterial[]
+  productionBatches      ProductionBatch[]           @relation("BatchDirectProduct")
+  packagingItems         PackagingEntryItem[]
   estimationItems        EstimationItem[]
   orderItems             OrderItem[]
 }
@@ -582,6 +592,8 @@ model Settings {
   bankAccountNo           String?
   bankBranchIfsc          String?
   jurisdiction            String?
+  enableProductImage      Boolean @default(false)
+  enableMfgProductImage   Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -636,13 +648,18 @@ model RawMaterial {
   unitId Int
   unit   Unit @relation(fields: [unitId], references: [id])
 
+  materialType String  @default("CHEMICAL") // CHEMICAL, BOTTLE, BOX, CAP, LABEL, OTHER
   hsnCode      String?
   currentStock Decimal @default(0)
   purchaseRate Decimal @default(0)
 
-  rawMaterialPurchaseItems RawMaterialPurchaseItem[]
-  productionRawMaterials   Production[]              @relation("ProductionRawMaterial")
-  productRawMaterials      ProductRawMaterial[]
+  rawMaterialPurchaseItems  RawMaterialPurchaseItem[]
+  productionRawMaterials    Production[]               @relation("ProductionRawMaterial")
+  productRawMaterials       ProductRawMaterial[]
+  productPackagingMaterials ProductPackagingMaterial[]
+  formulaItems              ManufacturingFormulaItem[]
+  batchInputs               ProductionBatchInput[]
+  packagingUsages           PackagingMaterialUsage[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -688,6 +705,129 @@ model Production {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model ManufacturingFormula {
+  id               Int      @id @default(autoincrement())
+  code             String   @unique
+  name             String   @unique
+  bulkUnit         String   @default("Ltr")
+  standardBatchQty Decimal  @default(1000)
+  notes            String?
+
+  items    ManufacturingFormulaItem[]
+  products Product[]
+  batches  ProductionBatch[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ManufacturingFormulaItem {
+  id            Int                  @id @default(autoincrement())
+  formulaId     Int
+  formula       ManufacturingFormula @relation(fields: [formulaId], references: [id], onDelete: Cascade)
+  rawMaterialId Int
+  rawMaterial   RawMaterial          @relation(fields: [rawMaterialId], references: [id], onDelete: Restrict)
+  quantity      Decimal              @default(0)
+  notes         String?
+}
+
+model ProductPackagingMaterial {
+  id            Int         @id @default(autoincrement())
+  productId     Int
+  product       Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  rawMaterialId Int
+  rawMaterial   RawMaterial @relation(fields: [rawMaterialId], references: [id], onDelete: Restrict)
+  materialRole  String      @default("BOTTLE") // BOTTLE, BOX, CAP, LABEL, OTHER
+  basis         String      @default("PER_BOTTLE") // PER_BOTTLE | PER_BOX
+  quantity      Decimal     @default(1)
+}
+
+model ProductionBatch {
+  id                Int                   @id @default(autoincrement())
+  batchNo           String                @unique
+  date              DateTime              @default(now())
+  workName          String
+  productionMode    String                @default("BULK") // BULK | DIRECT
+  formulaId         Int?
+  formula           ManufacturingFormula? @relation(fields: [formulaId], references: [id], onDelete: SetNull)
+  bulkProductName   String
+  bulkUnit          String                @default("Ltr")
+  producedQty       Decimal               @default(0)
+  packagedQty       Decimal               @default(0)
+  wastageQty        Decimal               @default(0)
+  finishedProductId Int?
+  finishedProduct   Product?              @relation("BatchDirectProduct", fields: [finishedProductId], references: [id], onDelete: SetNull)
+  status            String                @default("IN_PROGRESS") // IN_PROGRESS | READY_TO_PACK | PARTIALLY_PACKED | COMPLETED
+  totalMaterialCost Decimal               @default(0)
+  notes             String?
+
+  inputs           ProductionBatchInput[]
+  packagingEntries PackagingEntry[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ProductionBatchInput {
+  id            Int             @id @default(autoincrement())
+  batchId       Int
+  batch         ProductionBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  rawMaterialId Int
+  rawMaterial   RawMaterial     @relation(fields: [rawMaterialId], references: [id], onDelete: Restrict)
+  quantity      Decimal
+  rate          Decimal         @default(0)
+  cost          Decimal         @default(0)
+}
+
+model PackagingEntry {
+  id                 Int              @id @default(autoincrement())
+  packageNo          String           @unique
+  date               DateTime         @default(now())
+  batchId            Int?
+  batch              ProductionBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  notes              String?
+  totalBulkUsed      Decimal          @default(0)
+  totalBottles       Int              @default(0)
+  totalBoxes         Int              @default(0)
+  totalPackagingCost Decimal          @default(0)
+
+  items PackagingEntryItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model PackagingEntryItem {
+  id               Int            @id @default(autoincrement())
+  packagingEntryId Int
+  packagingEntry   PackagingEntry @relation(fields: [packagingEntryId], references: [id], onDelete: Cascade)
+  productId        Int
+  product          Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
+  packSize         Decimal        @default(0)
+  packUnit         String         @default("ML")
+  bulkPerUnit      Decimal        @default(0)
+  bottlesPerBox    Int            @default(1)
+  boxesCount       Int            @default(0)
+  looseBottles     Int            @default(0)
+  totalBottles     Int            @default(0)
+  bulkUsed         Decimal        @default(0)
+  stockQtyAdded    Decimal        @default(0)
+
+  materialsUsed PackagingMaterialUsage[]
+}
+
+model PackagingMaterialUsage {
+  id              Int                @id @default(autoincrement())
+  packagingItemId Int
+  packagingItem   PackagingEntryItem @relation(fields: [packagingItemId], references: [id], onDelete: Cascade)
+  rawMaterialId   Int
+  rawMaterial     RawMaterial        @relation(fields: [rawMaterialId], references: [id], onDelete: Restrict)
+  materialRole    String             @default("BOTTLE")
+  quantityUsed    Decimal
+  rate            Decimal            @default(0)
+  cost            Decimal            @default(0)
 }
 
 // ------------------------------------------------------

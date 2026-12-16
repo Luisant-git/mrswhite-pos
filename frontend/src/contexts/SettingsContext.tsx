@@ -43,6 +43,8 @@ interface Settings {
   bankAccountNo?: string;
   bankBranchIfsc?: string;
   jurisdiction?: string;
+  enableProductImage?: boolean;
+  enableMfgProductImage?: boolean;
 }
 
 interface SettingsContextType {

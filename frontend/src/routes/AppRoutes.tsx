@@ -44,6 +44,7 @@ import RawMaterialMaster from '../pages/raw-materials/RawMaterialMaster';
 import RawMaterialPurchaseEntry from '../pages/raw-materials/RawMaterialPurchaseEntry';
 import RawMaterialPurchaseList from '../pages/raw-materials/RawMaterialPurchaseList';
 import Production from '../pages/production/Production';
+import PackagingEntry from '../pages/production/PackagingEntry';
 import ManufacturingProducts from '../pages/production/ManufacturingProducts';
 
 // Inventory
@@ -173,6 +174,7 @@ const AppRoutes = () => {
         <Route element={<ProtectedRoute requiredPerms="mfg_rm_purchase" />}><Route path="/raw-materials/purchase" element={<RawMaterialPurchaseEntry />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="mfg_rm_purchase" />}><Route path="/raw-materials/purchase-list" element={<RawMaterialPurchaseList />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="mfg_production" />}><Route path="/production" element={<Production />} /></Route>
+        <Route element={<ProtectedRoute requiredPerms={['mfg_packaging', 'mfg_production']} />}><Route path="/production/packaging" element={<PackagingEntry />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="mfg_product_master" />}><Route path="/production/products" element={<ManufacturingProducts />} /></Route>
 
         {/* Settings */}

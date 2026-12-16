@@ -16,8 +16,9 @@ export class RawMaterialsService {
     });
   }
 
-  findAll() {
+  findAll(materialType?: string) {
     return this.prisma.rawMaterial.findMany({
+      where: materialType ? { materialType } : undefined,
       include: {
         unit: true,
         rawMaterialPurchaseItems: {
@@ -29,7 +30,7 @@ export class RawMaterialsService {
     });
   }
 
-  async update(id: number, updateRawMaterialDto: CreateRawMaterialDto) {
+  async update(id: number, updateRawMaterialDto: Partial<CreateRawMaterialDto>) {
     return this.prisma.rawMaterial.update({
       where: { id },
       data: updateRawMaterialDto

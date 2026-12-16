@@ -26,6 +26,7 @@ import { WhatsappModule } from './whatsapp/whatsapp.module';
 import { ReportsModule } from './reports/reports.module';
 import { TaxesModule } from './taxes/taxes.module';
 import { ProductionModule } from './production/production.module';
+import { PackagingModule } from './packaging/packaging.module';
 import { RawMaterialPurchasesModule } from './raw-material-purchases/raw-material-purchases.module';
 import { RawMaterialsModule } from './raw-materials/raw-materials.module';
 import { RolesModule } from './roles/roles.module';
@@ -71,6 +72,7 @@ import { ServiceSalesModule } from './service-sales/service-sales.module';
     ReportsModule,
     TaxesModule,
     ProductionModule,
+    PackagingModule,
     RawMaterialPurchasesModule,
     RawMaterialsModule,
     RolesModule,

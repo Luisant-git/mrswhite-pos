@@ -94,6 +94,107 @@ export class ReportsService {
   }
 
   async getBatchProfitAndLoss(workName?: string, productId?: number) {
+    // 1. Check new ProductionBatch records first
+    const batchWhere: any = {};
+    if (workName) {
+      batchWhere.OR = [
+        { batchNo: workName },
+        { workName },
+      ];
+    }
+    if (productId) {
+      const pid = Number(productId);
+      batchWhere.OR = [
+        ...(batchWhere.OR || []),
+        { finishedProductId: pid },
+        { packagingEntries: { some: { items: { some: { productId: pid } } } } },
+      ];
+    }
+
+    const batches = await this.prisma.productionBatch.findMany({
+      where: batchWhere,
+      include: {
+        inputs: { include: { rawMaterial: true } },
+        finishedProduct: true,
+        packagingEntries: {
+          include: {
+            items: {
+              include: {
+                product: true,
+                materialsUsed: { include: { rawMaterial: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (batches.length > 0) {
+      let totalCost = 0;
+      let totalRevenue = 0;
+      let totalProducedQty = 0;
+      let wastageQty = 0;
+      const materialsUsed: Record<string, { quantity: number; cost: number; name: string }> = {};
+
+      for (const batch of batches) {
+        const produced = Number(batch.producedQty || 0);
+        wastageQty += Number(batch.wastageQty || 0);
+
+        for (const inp of batch.inputs) {
+          const qty = Number(inp.quantity || 0);
+          const cost = Number(inp.cost || 0) || qty * Number(inp.rawMaterial?.purchaseRate || 0);
+          totalCost += cost;
+          const matName = inp.rawMaterial?.name || 'Chemical';
+          if (!materialsUsed[matName]) materialsUsed[matName] = { quantity: 0, cost: 0, name: matName };
+          materialsUsed[matName].quantity += qty;
+          materialsUsed[matName].cost += cost;
+        }
+
+        if (batch.productionMode === 'DIRECT' && batch.finishedProduct) {
+          totalProducedQty += produced;
+          totalRevenue += produced * Number(batch.finishedProduct.sellingRate || 0);
+        } else {
+          for (const pkg of batch.packagingEntries) {
+            for (const item of pkg.items) {
+              if (productId && item.productId !== Number(productId)) continue;
+              const qtyAdded = Number(item.stockQtyAdded || item.totalBottles || 0);
+              totalProducedQty += qtyAdded;
+              totalRevenue += qtyAdded * Number(item.product?.sellingRate || 0);
+              for (const mu of item.materialsUsed) {
+                const mQty = Number(mu.quantityUsed || 0);
+                const mCost = Number(mu.cost || 0) || mQty * Number(mu.rawMaterial?.purchaseRate || 0);
+                totalCost += mCost;
+                const matName = `${mu.rawMaterial?.name || 'Packaging'} (${mu.materialRole})`;
+                if (!materialsUsed[matName]) materialsUsed[matName] = { quantity: 0, cost: 0, name: matName };
+                materialsUsed[matName].quantity += mQty;
+                materialsUsed[matName].cost += mCost;
+              }
+            }
+          }
+        }
+      }
+
+      const profit = totalRevenue - totalCost;
+      const totalProducedBulk = batches.reduce((s, b) => s + Number(b.producedQty || 0), 0);
+      const wastagePercentage = totalProducedBulk > 0 ? (wastageQty / totalProducedBulk) * 100 : 0;
+      const wastageCost = totalCost * (wastagePercentage / 100);
+      const costPerUnit = totalProducedQty > 0 ? totalCost / totalProducedQty : 0;
+
+      return {
+        workName,
+        totalCost,
+        totalRevenue,
+        profit,
+        totalProducedQty,
+        wastageQty,
+        wastagePercentage,
+        wastageCost,
+        costPerUnit,
+        materialsUsed: Object.values(materialsUsed),
+      };
+    }
+
+    // 2. Legacy Production fallback
     const whereClause: any = {};
     if (workName) {
       whereClause.workName = workName;

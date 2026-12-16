@@ -120,6 +120,8 @@ export class SettingsService {
         bankAccountNo: data.bankAccountNo,
         bankBranchIfsc: data.bankBranchIfsc,
         jurisdiction: data.jurisdiction,
+        enableProductImage: data.enableProductImage === true || data.enableProductImage === 'true',
+        enableMfgProductImage: data.enableMfgProductImage === true || data.enableMfgProductImage === 'true',
       },
       create: {
         id: 1,
@@ -160,6 +162,8 @@ export class SettingsService {
         bankAccountNo: data.bankAccountNo,
         bankBranchIfsc: data.bankBranchIfsc,
         jurisdiction: data.jurisdiction,
+        enableProductImage: data.enableProductImage === true || data.enableProductImage === 'true',
+        enableMfgProductImage: data.enableMfgProductImage === true || data.enableMfgProductImage === 'true',
       },
     });
   }
