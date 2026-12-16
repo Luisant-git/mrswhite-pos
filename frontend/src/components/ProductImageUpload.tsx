@@ -6,6 +6,19 @@ import api from '../services/api';
 const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 
+/**
+ * Ensures uploaded image URLs include a scheme so browsers do not resolve host-prefixed URLs as relative paths.
+ */
+export const resolveProductImageUrl = (url?: string | null): string => {
+  const trimmed = url?.trim();
+  if (!trimmed) return '';
+  if (/^(https?:\/\/|data:|blob:|\/)/i.test(trimmed)) {
+    return trimmed;
+  }
+  const protocol = /^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(trimmed) ? 'http://' : 'https://';
+  return `${protocol}${trimmed}`;
+};
+
 interface ProductImageUploadProps {
   value?: string | null;
   onChange: (url: string) => void;
@@ -44,7 +57,7 @@ export const ProductImageUpload = ({
       const response = await api.post('/products/upload-image', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      onChange(response.data.url);
+      onChange(resolveProductImageUrl(response.data.url));
       toast.success('Product image uploaded!', { id: toastId });
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Failed to upload product image.', { id: toastId });
@@ -60,10 +73,10 @@ export const ProductImageUpload = ({
         Product Image <span className="text-gray-400 font-normal">(Optional)</span>
       </label>
       <div className="flex items-center gap-3 p-2.5 border border-dashed border-[#CBD5E1] rounded bg-[#F8FAFC]">
-        {value ? (
+        {resolveProductImageUrl(value) ? (
           <div className="relative shrink-0">
             <img
-              src={value}
+              src={resolveProductImageUrl(value)}
               alt="Product"
               className="w-14 h-14 object-cover rounded border border-[#E2E8F0] bg-white"
             />
@@ -116,7 +129,8 @@ export const ProductImageThumb = ({
   name: string;
   onClick?: () => void;
 }) => {
-  if (!src) {
+  const resolvedSrc = resolveProductImageUrl(src);
+  if (!resolvedSrc) {
     return (
       <div className="w-9 h-9 mx-auto rounded border border-gray-200 bg-gray-50 flex items-center justify-center text-gray-300">
         <ImageIcon size={14} />
@@ -130,7 +144,7 @@ export const ProductImageThumb = ({
       className="mx-auto block rounded border border-gray-200 overflow-hidden hover:ring-2 hover:ring-blue-400 transition-all"
       title={`View ${name}`}
     >
-      <img src={src} alt={name} className="w-9 h-9 object-cover bg-white" />
+      <img src={resolvedSrc} alt={name} className="w-9 h-9 object-cover bg-white" />
     </button>
   );
 };

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { SettingsService } from './settings.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { resolveUploadBaseUrl } from '../common/upload-url';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
 
@@ -38,7 +39,7 @@ export class SettingsController {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
-    const baseUrl = this.configService.get<string>('UPLOAD_URL') || 'http://localhost:3000/uploads';
+    const baseUrl = resolveUploadBaseUrl(this.configService);
     return {
       url: `${baseUrl}/signatures/${file.filename}`
     };
@@ -58,7 +59,7 @@ export class SettingsController {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
-    const baseUrl = this.configService.get<string>('UPLOAD_URL') || 'http://localhost:3000/uploads';
+    const baseUrl = resolveUploadBaseUrl(this.configService);
     return {
       url: `${baseUrl}/logos/${file.filename}`
     };

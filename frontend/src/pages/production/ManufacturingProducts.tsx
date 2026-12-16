@@ -10,7 +10,7 @@ import DeleteConfirmationModal from '../../components/DeleteConfirmationModal';
 import api from '../../services/api';
 import { useSettings } from '../../contexts/SettingsContext';
 import LeaveConfirmModal from '../../components/LeaveConfirmModal';
-import { ProductImageUpload, ProductImageThumb } from '../../components/ProductImageUpload';
+import { ProductImageUpload, ProductImageThumb, resolveProductImageUrl } from '../../components/ProductImageUpload';
 import { useNavigate } from 'react-router-dom';
 import Select from 'react-select';
 import { PACK_UNITS, parsePackFromProductName } from '../../utils/packagingUnits';
@@ -1197,10 +1197,10 @@ const Products = () => {
               <button onClick={() => setViewProduct(null)} className="hover:text-red-300 transition-colors"><X size={18} /></button>
             </div>
             <div className="p-5 grid grid-cols-2 gap-3 text-[13px]">
-              {settings?.enableMfgProductImage && viewProduct.imageUrl && (
+              {settings?.enableMfgProductImage && resolveProductImageUrl(viewProduct.imageUrl) && (
                 <div className="col-span-2 flex justify-center bg-slate-50 rounded p-3 border border-slate-200">
                   <img
-                    src={viewProduct.imageUrl}
+                    src={resolveProductImageUrl(viewProduct.imageUrl)}
                     alt={viewProduct.name}
                     className="max-h-40 object-contain rounded"
                   />

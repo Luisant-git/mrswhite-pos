@@ -21,6 +21,7 @@ import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { resolveUploadBaseUrl } from '../common/upload-url';
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
@@ -65,7 +66,7 @@ export class ProductsController {
     if (!file) {
       throw new BadRequestException('No image file uploaded');
     }
-    const baseUrl = this.configService.get<string>('UPLOAD_URL') || 'http://localhost:3000/uploads';
+    const baseUrl = resolveUploadBaseUrl(this.configService);
     return {
       url: `${baseUrl}/products/${file.filename}`,
     };
