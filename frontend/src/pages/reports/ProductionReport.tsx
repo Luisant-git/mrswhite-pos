@@ -9,17 +9,19 @@ import { exportTableToPdf, type PdfColumn } from '../../utils/exportPdf';
 import { useSettings } from '../../contexts/SettingsContext';
 import PaginationControls from '../../components/PaginationControls';
 import ProductionModal from '../production/ProductionModal';
+import BatchViewModal from '../production/BatchViewModal';
 import Select from 'react-select';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import TableLoader from '../../components/TableLoader';
 const ProductionReport = () => {
   const navigate = useNavigate();
-  const { settings } = useSettings();
+  const { settings, formatCurrency } = useSettings();
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [workName, setWorkName] = useState('');
   const [quickSearch, setQuickSearch] = useState('');
   const [viewId, setViewId] = useState<number | null>(null);
+  const [viewingBatch, setViewingBatch] = useState<any>(null);
   const [filterRmId, setFilterRmId] = useState<string>('');
   const [filterProductId, setFilterProductId] = useState<string>('');
 
@@ -37,24 +39,26 @@ const ProductionReport = () => {
       ]);
 
       const mappedBatches = (batchesData || []).flatMap((b: any) => {
-        const inputsSummary = (b.inputs || []).map((inp: any) => `${inp.rawMaterial?.name} (${Number(inp.quantity)})`).join(', ');
-        const packagedSummary = (b.packagingEntries || [])
-          .flatMap((pe: any) => (pe.items || []).map((it: any) => `${it.product?.name} × ${it.totalBottles}`))
-          .join(', ');
+        const inputsSummary = (b.inputs || []).map((inp: any) => `${inp.rawMaterial?.name} (${Number(inp.quantity)} ${inp.rawMaterial?.unit?.shortCode || ''})`).join(', ');
         const totalInputQty = (b.inputs || []).reduce((s: number, inp: any) => s + Number(inp.quantity || 0), 0);
+        const unitLabel = b.finishedProduct?.unit?.shortCode || b.bulkUnit || '';
         return [{
           id: `batch-${b.id}`,
           rawBatchId: b.id,
+          rawBatch: b,
           isBatch: true,
           date: new Date(b.date).toISOString().split('T')[0],
           workName: `${b.batchNo} - ${b.workName}`,
-          rawMaterial: inputsSummary || b.bulkProductName,
+          rawMaterial: inputsSummary || '-',
           rawMaterialId: b.inputs?.[0]?.rawMaterialId || 0,
+          rawMaterialIds: (b.inputs || []).map((inp: any) => Number(inp.rawMaterialId)),
           intakeQuantity: totalInputQty,
-          finishedProduct: packagedSummary || `${b.bulkProductName} (${b.bulkUnit})`,
-          finishedProductId: b.finishedProductId || b.packagingEntries?.[0]?.items?.[0]?.productId || 0,
+          finishedProduct: b.finishedProduct?.name || b.bulkProductName || '-',
+          finishedProductId: b.finishedProductId || 0,
           outcomeQuantity: Number(b.producedQty || 0),
           wastageQty: Number(b.wastageQty || 0),
+          unitLabel,
+          totalMaterialCost: Number(b.totalMaterialCost || 0),
         }];
       });
 
@@ -65,10 +69,14 @@ const ProductionReport = () => {
         workName: p.workName || '-',
         rawMaterial: p.rawMaterial?.name || '-',
         rawMaterialId: p.rawMaterialId,
+        rawMaterialIds: p.rawMaterialId ? [Number(p.rawMaterialId)] : [],
         intakeQuantity: p.intakeQuantity || 0,
         finishedProduct: p.finishedProduct?.name || '-',
         finishedProductId: p.finishedProductId,
         outcomeQuantity: p.outcomeQuantity || 0,
+        wastageQty: 0,
+        unitLabel: p.finishedProduct?.unit?.shortCode || '',
+        totalMaterialCost: 0,
       }));
 
       return [...mappedBatches, ...mappedLegacy];
@@ -105,7 +113,13 @@ const ProductionReport = () => {
     if (fromDate && p.date < fromDate) return false;
     if (toDate && p.date > toDate) return false;
     if (workName && p.workName !== workName) return false;
-    if (filterRmId && p.rawMaterialId?.toString() !== filterRmId) return false;
+    if (filterRmId) {
+      const rmIdNum = Number(filterRmId);
+      const matchesRm = Array.isArray(p.rawMaterialIds)
+        ? p.rawMaterialIds.includes(rmIdNum)
+        : p.rawMaterialId?.toString() === filterRmId;
+      if (!matchesRm) return false;
+    }
     if (filterProductId && p.finishedProductId?.toString() !== filterProductId) return false;
 
     if (!quickSearch) return true;
@@ -125,13 +139,23 @@ const ProductionReport = () => {
 
   let totalProduced = 0;
   let totalWastage = 0;
+  let totalBatchCost = 0;
 
   const processedBatches = new Set();
 
   filteredProductions.forEach((p: any) => {
+    if (p.isBatch) {
+      totalBatchCost += Number(p.totalMaterialCost || 0);
+      if (Number(p.outcomeQuantity || 0) > 0) {
+        totalProduced += Number(p.outcomeQuantity || 0);
+        totalWastage += Number(p.wastageQty || 0);
+      }
+      return;
+    }
+
     if (processedBatches.has(p.workName)) return;
 
-    const batchRows = productions.filter((bp: any) => bp.workName === p.workName && bp.finishedProductId === p.finishedProductId);
+    const batchRows = productions.filter((bp: any) => !bp.isBatch && bp.workName === p.workName && bp.finishedProductId === p.finishedProductId);
 
     const totalBatchRawSqM = batchRows.reduce((sum: number, bp: any) => {
       const rm = rawMaterials.find((r: any) => r.id === bp.rawMaterialId);
@@ -302,18 +326,20 @@ const ProductionReport = () => {
                   const exportData = filteredProductions.map((p: any) => ({
                     'Date': p.date,
                     'Batch / Work Name': p.workName,
-                    'Raw Material Used': p.rawMaterial,
-                    'Intake Qty': p.intakeQuantity,
+                    'Raw Materials Used': p.rawMaterial,
+                    'Total Intake Qty': p.intakeQuantity,
                     'Finished Product Output': p.finishedProduct,
                     'Produced Qty': p.outcomeQuantity,
+                    'Material Cost': p.totalMaterialCost ? Number(p.totalMaterialCost.toFixed(2)) : 0,
                   }));
                   exportData.push({
                     'Date': '',
                     'Batch / Work Name': '',
-                    'Raw Material Used': 'TOTAL:',
-                    'Intake Qty': totalIntake,
+                    'Raw Materials Used': 'TOTAL:',
+                    'Total Intake Qty': totalIntake,
                     'Finished Product Output': 'TOTAL:',
                     'Produced Qty': totalProducedSum,
+                    'Material Cost': Number(totalBatchCost.toFixed(2)),
                   });
                   exportToExcel(exportData, `Production_Report_${fromDate || 'all'}_to_${toDate || 'all'}`, {
                     shopName: settings?.shopName || 'MY SHOP',
@@ -332,19 +358,27 @@ const ProductionReport = () => {
                   const cols: PdfColumn[] = [
                     { header: 'Date', dataKey: 'date' },
                     { header: 'Batch / Work Name', dataKey: 'workName' },
-                    { header: 'Raw Material', dataKey: 'rawMaterial' },
+                    { header: 'Raw Materials', dataKey: 'rawMaterial' },
                     { header: 'Intake Qty', dataKey: 'intakeQuantity' },
                     { header: 'Finished Product', dataKey: 'finishedProduct' },
                     { header: 'Produced Qty', dataKey: 'outcomeQuantity' },
+                    { header: 'Material Cost', dataKey: 'costDisplay' },
                   ];
-                  const pdfData = [...filteredProductions, {
-                    date: '',
-                    workName: '',
-                    rawMaterial: 'TOTAL:',
-                    intakeQuantity: totalIntake.toString(),
-                    finishedProduct: 'TOTAL:',
-                    outcomeQuantity: totalProducedSum.toString()
-                  }];
+                  const pdfData = [
+                    ...filteredProductions.map((p: any) => ({
+                      ...p,
+                      costDisplay: p.totalMaterialCost ? formatCurrency(p.totalMaterialCost) : '-',
+                    })),
+                    {
+                      date: '',
+                      workName: '',
+                      rawMaterial: 'TOTAL:',
+                      intakeQuantity: totalIntake.toString(),
+                      finishedProduct: 'TOTAL:',
+                      outcomeQuantity: totalProducedSum.toString(),
+                      costDisplay: formatCurrency(totalBatchCost),
+                    },
+                  ];
                   exportTableToPdf(cols, pdfData, `Production_Report_${fromDate || 'all'}_to_${toDate || 'all'}`, 'Production Report', settings?.shopName, filteredProductions.length);
                 }}
                 className="bg-[#EF4444] hover:bg-[#DC2626] text-white px-2.5 py-1.5 rounded flex items-center gap-1.5 text-[12px] font-bold transition-colors"
@@ -367,19 +401,20 @@ const ProductionReport = () => {
                   <th className="px-4 py-3 border-r border-[#1E293B] text-center">S.No</th>
                   <th className="px-4 py-3 border-r border-[#1E293B]">Date</th>
                   <th className="px-4 py-3 border-r border-[#1E293B]">Batch / Work Name</th>
-                  <th className="px-4 py-3 border-r border-[#1E293B]">Raw Material Used</th>
+                  <th className="px-4 py-3 border-r border-[#1E293B]">Raw Materials Used</th>
                   <th className="px-4 py-3 border-r border-[#1E293B] text-right">Intake Qty</th>
                   <th className="px-4 py-3 border-r border-[#1E293B]">Finished Product Output</th>
                   <th className="px-4 py-3 border-r border-[#1E293B] text-right">Produced Qty</th>
                   <th className="px-4 py-3 border-r border-[#1E293B] text-right">Wastage Qty (%)</th>
+                  <th className="px-4 py-3 border-r border-[#1E293B] text-right">Material Cost</th>
                   <th className="px-4 py-3 border-[#1E293B] text-center">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {isLoading ? (
-                  <TableLoader columns={9} />
+                  <TableLoader columns={10} />
                 ) : filteredProductions.length === 0 ? (
-                  <tr><td colSpan={9} className="text-center p-6 text-gray-500">No production records found.</td></tr>
+                  <tr><td colSpan={10} className="text-center p-6 text-gray-500">No production records found.</td></tr>
                 ) : (
                   paginatedProductions.map((p: any, index: number) => {
                     // Find all rows in this batch
@@ -427,9 +462,14 @@ const ProductionReport = () => {
                         <td className="px-4 py-3 border-r border-[#E2E8F0] font-medium text-[#B91C1C] whitespace-normal max-w-xs">{p.rawMaterial}</td>
                         <td className="px-4 py-3 border-r border-[#E2E8F0] text-right font-bold text-[#B91C1C]">{p.intakeQuantity}</td>
                         <td className="px-4 py-3 border-r border-[#E2E8F0] font-medium text-[#15803D] whitespace-normal max-w-xs">{p.finishedProduct}</td>
-                        <td className="px-4 py-3 border-r border-[#E2E8F0] text-right font-bold text-[#15803D]">{batchOutcome > 0 ? batchOutcome : '-'}</td>
+                        <td className="px-4 py-3 border-r border-[#E2E8F0] text-right font-bold text-[#15803D]">
+                          {batchOutcome > 0 ? `${batchOutcome} ${p.unitLabel || ''}` : '-'}
+                        </td>
                         <td className="px-4 py-3 border-r border-[#E2E8F0] text-right font-bold text-orange-600">
                           {displayWastage} {displayWastage !== '-' && wastagePercentage !== '-' ? `(${wastagePercentage})` : ''}
+                        </td>
+                        <td className="px-4 py-3 border-r border-[#E2E8F0] text-right font-bold text-[#1E3A8A]">
+                          {p.totalMaterialCost > 0 ? formatCurrency(p.totalMaterialCost) : '-'}
                         </td>
                         <td className="px-4 py-3 text-center">
                           {!p.isBatch ? (
@@ -442,9 +482,9 @@ const ProductionReport = () => {
                             </button>
                           ) : (
                             <button
-                              onClick={() => navigate('/production')}
+                              onClick={() => setViewingBatch(p.rawBatch)}
                               className="p-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white rounded transition-colors"
-                              title="Open in Batch Production"
+                              title="View Batch Details"
                             >
                               <Eye size={16} />
                             </button>
@@ -499,10 +539,18 @@ const ProductionReport = () => {
                     <Legend verticalAlign="bottom" height={36} wrapperStyle={{ fontSize: '12px' }} />
                   </PieChart>
                 </ResponsiveContainer>
-                <div className="mt-4 text-center w-full bg-emerald-50 p-3 rounded-lg border border-emerald-100">
-                  <div className="text-[11px] font-bold text-emerald-800 uppercase">Total Efficiency</div>
-                  <div className="text-[20px] font-black text-emerald-600">
-                    {(((totalProduced) / (totalProduced + totalWastage)) * 100).toFixed(1)}%
+                <div className="mt-4 w-full space-y-2">
+                  <div className="text-center w-full bg-emerald-50 p-3 rounded-lg border border-emerald-100">
+                    <div className="text-[11px] font-bold text-emerald-800 uppercase">Total Efficiency</div>
+                    <div className="text-[20px] font-black text-emerald-600">
+                      {totalProduced + totalWastage > 0 ? (((totalProduced) / (totalProduced + totalWastage)) * 100).toFixed(1) : '0.0'}%
+                    </div>
+                  </div>
+                  <div className="text-center w-full bg-blue-50 p-3 rounded-lg border border-blue-100">
+                    <div className="text-[11px] font-bold text-blue-800 uppercase">Total Material Cost</div>
+                    <div className="text-[18px] font-black text-blue-700">
+                      {formatCurrency(totalBatchCost)}
+                    </div>
                   </div>
                 </div>
               </>
@@ -515,6 +563,12 @@ const ProductionReport = () => {
       {viewId && (
         <ProductionModal productionId={viewId} onClose={() => setViewId(null)} />
       )}
+
+      <BatchViewModal
+        isOpen={!!viewingBatch}
+        onClose={() => setViewingBatch(null)}
+        batch={viewingBatch}
+      />
     </div>
   );
 };

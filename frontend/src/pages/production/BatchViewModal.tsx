@@ -1,22 +1,20 @@
-import { X, Box, Calendar, Package, FlaskConical, Layers } from 'lucide-react';
+import { X, Box, Calendar, FlaskConical } from 'lucide-react';
 import { useSettings } from '../../contexts/SettingsContext';
 
 interface BatchViewModalProps {
   isOpen: boolean;
   onClose: () => void;
   batch: any;
-  onPackNow?: (batch: any) => void;
 }
 
-const BatchViewModal = ({ isOpen, onClose, batch, onPackNow }: BatchViewModalProps) => {
+const BatchViewModal = ({ isOpen, onClose, batch }: BatchViewModalProps) => {
   const { formatCurrency } = useSettings();
   if (!isOpen || !batch) return null;
 
   const produced = Number(batch.producedQty || 0);
-  const packaged = Number(batch.packagedQty || 0);
   const wastage = Number(batch.wastageQty || 0);
-  const remaining = Math.max(0, produced - packaged - wastage);
-  const pct = produced > 0 ? Math.min(100, Math.round(((packaged + wastage) / produced) * 100)) : 0;
+  const productName = batch.finishedProduct?.name || batch.bulkProductName || '-';
+  const unitLabel = batch.finishedProduct?.unit?.shortCode || batch.bulkUnit || '';
 
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
@@ -31,7 +29,7 @@ const BatchViewModal = ({ isOpen, onClose, batch, onPackNow }: BatchViewModalPro
                 BATCH DETAILS — {batch.batchNo}
               </h2>
               <p className="text-blue-200 text-xs font-medium">
-                {batch.bulkProductName} • {batch.workName}
+                {productName} • {batch.workName}
               </p>
             </div>
           </div>
@@ -54,42 +52,30 @@ const BatchViewModal = ({ isOpen, onClose, batch, onPackNow }: BatchViewModalPro
               </p>
             </div>
             <div className="bg-white p-3 rounded-lg border border-gray-200">
-              <p className="text-[10px] font-bold text-gray-500 uppercase">Produced</p>
-              <p className="text-base font-black text-blue-700 mt-0.5">
-                {produced} {batch.bulkUnit}
+              <p className="text-[10px] font-bold text-gray-500 uppercase">Finished Product</p>
+              <p className="text-sm font-black text-gray-900 mt-0.5 truncate" title={productName}>
+                {productName}
               </p>
             </div>
             <div className="bg-white p-3 rounded-lg border border-gray-200">
-              <p className="text-[10px] font-bold text-gray-500 uppercase">Packaged</p>
+              <p className="text-[10px] font-bold text-gray-500 uppercase">Produced Qty</p>
               <p className="text-base font-black text-emerald-700 mt-0.5">
-                {packaged} {batch.bulkUnit}
+                {produced} {unitLabel}
               </p>
             </div>
             <div className="bg-white p-3 rounded-lg border border-gray-200">
-              <p className="text-[10px] font-bold text-gray-500 uppercase">Remaining</p>
+              <p className="text-[10px] font-bold text-gray-500 uppercase">Wastage / Loss</p>
               <p className="text-base font-black text-amber-600 mt-0.5">
-                {remaining} {batch.bulkUnit}
+                {wastage} {unitLabel}
               </p>
             </div>
           </div>
-
-          {batch.productionMode === 'BULK' && produced > 0 && (
-            <div className="bg-white p-3.5 rounded-lg border border-gray-200">
-              <div className="flex justify-between text-xs font-bold mb-1.5">
-                <span className="text-gray-700">Packaging Progress</span>
-                <span className="text-blue-700">{pct}% Allocated {wastage > 0 ? `(Wastage: ${wastage} ${batch.bulkUnit})` : ''}</span>
-              </div>
-              <div className="w-full h-2.5 bg-gray-100 rounded-full overflow-hidden">
-                <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
-              </div>
-            </div>
-          )}
 
           {/* Raw Materials Used */}
           <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
             <div className="bg-blue-50 px-4 py-2.5 border-b border-blue-100 flex justify-between items-center">
               <span className="text-xs font-bold text-blue-900 uppercase flex items-center gap-1.5">
-                <FlaskConical size={14} /> Chemical / Raw Materials Consumed ({batch.inputs?.length || 0})
+                <FlaskConical size={14} /> Raw Materials Used ({batch.inputs?.length || 0})
               </span>
               <span className="text-xs font-black text-blue-800">
                 Total Cost: {formatCurrency(Number(batch.totalMaterialCost || 0))}
@@ -121,55 +107,15 @@ const BatchViewModal = ({ isOpen, onClose, batch, onPackNow }: BatchViewModalPro
             </table>
           </div>
 
-          {/* Packaging Entries Linked */}
-          {batch.productionMode === 'BULK' && (
-            <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-              <div className="bg-emerald-50 px-4 py-2.5 border-b border-emerald-100 flex justify-between items-center">
-                <span className="text-xs font-bold text-emerald-900 uppercase flex items-center gap-1.5">
-                  <Layers size={14} /> Packaging Runs ({batch.packagingEntries?.length || 0})
-                </span>
-              </div>
-              {!batch.packagingEntries?.length ? (
-                <div className="p-4 text-center text-xs text-gray-500">
-                  No packaging entries recorded for this batch yet.
-                </div>
-              ) : (
-                <div className="divide-y divide-gray-100">
-                  {batch.packagingEntries.map((pkg: any) => (
-                    <div key={pkg.id} className="p-3 text-xs">
-                      <div className="flex justify-between font-bold text-gray-800 mb-1.5">
-                        <span className="text-emerald-700">{pkg.packageNo} • {new Date(pkg.date).toLocaleDateString('en-GB')}</span>
-                        <span>{Number(pkg.totalBulkUsed)} {batch.bulkUnit} • {pkg.totalBottles} Bottles • {pkg.totalBoxes} Boxes</span>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {(pkg.items || []).map((it: any) => (
-                          <span key={it.id} className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-2 py-0.5 rounded font-semibold">
-                            <Package size={11} className="inline mr-1" />
-                            {it.product?.name}: {it.totalBottles} pcs ({it.boxesCount} boxes) = {Number(it.bulkUsed)} {batch.bulkUnit}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+          {batch.notes && (
+            <div className="bg-white rounded-lg border border-gray-200 p-3 text-xs text-gray-700">
+              <span className="font-bold text-gray-500 uppercase text-[10px] block mb-0.5">Notes</span>
+              {batch.notes}
             </div>
           )}
         </div>
 
         <div className="bg-white border-t border-gray-200 px-6 py-3.5 flex justify-end gap-2 shrink-0">
-          {batch.productionMode === 'BULK' && remaining > 0.001 && onPackNow && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onPackNow(batch);
-              }}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-5 rounded-lg text-sm transition-colors"
-            >
-              Pack Remaining ({remaining} {batch.bulkUnit}) →
-            </button>
-          )}
           <button
             onClick={onClose}
             className="bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2 px-5 rounded-lg transition-colors text-sm"

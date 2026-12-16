@@ -11,16 +11,25 @@ export class RawMaterialsService {
     if (existing) {
       throw new BadRequestException('Raw Material Code already exists');
     }
+    const resolved = await this.resolveCategoryFields(createRawMaterialDto);
     return this.prisma.rawMaterial.create({
-      data: createRawMaterialDto
+      data: resolved,
+      include: { unit: true, category: true },
     });
   }
 
-  findAll(materialType?: string) {
+  findAll(materialType?: string, categoryId?: number) {
+    const where: any = {};
+    if (categoryId) {
+      where.categoryId = categoryId;
+    } else if (materialType) {
+      where.materialType = materialType;
+    }
     return this.prisma.rawMaterial.findMany({
-      where: materialType ? { materialType } : undefined,
+      where: Object.keys(where).length ? where : undefined,
       include: {
         unit: true,
+        category: true,
         rawMaterialPurchaseItems: {
           orderBy: { id: 'desc' },
           take: 1
@@ -31,10 +40,30 @@ export class RawMaterialsService {
   }
 
   async update(id: number, updateRawMaterialDto: Partial<CreateRawMaterialDto>) {
+    const resolved = await this.resolveCategoryFields(updateRawMaterialDto);
     return this.prisma.rawMaterial.update({
       where: { id },
-      data: updateRawMaterialDto
+      data: resolved,
+      include: { unit: true, category: true },
     });
+  }
+
+  private async resolveCategoryFields<T extends Partial<CreateRawMaterialDto>>(dto: T): Promise<T> {
+    const data: any = { ...dto };
+    if (dto.categoryId !== undefined) {
+      if (dto.categoryId === null) {
+        data.categoryId = null;
+        if (dto.materialType === undefined) data.materialType = '';
+      } else {
+        const cat = await this.prisma.rawMaterialCategory.findUnique({ where: { id: Number(dto.categoryId) } });
+        if (!cat) {
+          throw new BadRequestException('Selected material category not found');
+        }
+        data.categoryId = cat.id;
+        data.materialType = cat.name;
+      }
+    }
+    return data;
   }
 
   remove(id: number) {

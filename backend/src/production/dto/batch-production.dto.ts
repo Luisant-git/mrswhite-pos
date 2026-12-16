@@ -31,8 +31,8 @@ export class CreateProductionBatchDto {
   formulaId?: number | null;
 
   @IsString()
-  @IsNotEmpty()
-  bulkProductName: string;
+  @IsOptional()
+  bulkProductName?: string;
 
   @IsString()
   @IsOptional()

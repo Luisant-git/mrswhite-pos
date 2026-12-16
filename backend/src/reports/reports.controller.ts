@@ -53,4 +53,17 @@ export class ReportsController {
       supplierId ? Number(supplierId) : undefined,
     );
   }
+
+  @Get('raw-material-stock')
+  async getRawMaterialStock(
+    @Query('categoryId') categoryId?: string,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+  ) {
+    return this.reportsService.getRawMaterialStockReport(
+      categoryId ? Number(categoryId) : undefined,
+      fromDate,
+      toDate,
+    );
+  }
 }

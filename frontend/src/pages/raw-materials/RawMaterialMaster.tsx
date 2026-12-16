@@ -1,33 +1,38 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Edit, Trash2, CheckCircle, Box, Grid, Maximize, Minimize, Plus, X } from 'lucide-react';
+import { Edit, Trash2, CheckCircle, Box, Grid, Maximize, Minimize, Plus, X, FolderPlus } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { useForm } from 'react-hook-form';
+import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import DeleteConfirmationModal from '../../components/DeleteConfirmationModal';
 import LeaveConfirmModal from '../../components/LeaveConfirmModal';
+import SearchableSelect from '../../components/SearchableSelect';
 import api from '../../services/api';
 import { useSettings } from '../../contexts/SettingsContext';
 import { useNavigate } from 'react-router-dom';
 
-const MATERIAL_TYPES = [
-  { value: 'CHEMICAL', label: 'Chemical / Liquid', badge: 'bg-blue-100 text-blue-800 border-blue-200' },
-  { value: 'BOTTLE', label: 'Empty Bottle / Container', badge: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-  { value: 'BOX', label: 'Carton / Box', badge: 'bg-amber-100 text-amber-800 border-amber-200' },
-  { value: 'CAP', label: 'Cap / Nozzle', badge: 'bg-purple-100 text-purple-800 border-purple-200' },
-  { value: 'LABEL', label: 'Label / Sticker', badge: 'bg-pink-100 text-pink-800 border-pink-200' },
-  { value: 'OTHER', label: 'Other Packing / Raw', badge: 'bg-gray-100 text-gray-800 border-gray-200' },
+const CATEGORY_BADGE_PALETTE = [
+  'bg-blue-100 text-blue-800 border-blue-200',
+  'bg-emerald-100 text-emerald-800 border-emerald-200',
+  'bg-amber-100 text-amber-800 border-amber-200',
+  'bg-purple-100 text-purple-800 border-purple-200',
+  'bg-pink-100 text-pink-800 border-pink-200',
+  'bg-cyan-100 text-cyan-800 border-cyan-200',
 ];
 
-const getMaterialTypeBadge = (type?: string) => {
-  return MATERIAL_TYPES.find(t => t.value === type) || MATERIAL_TYPES[0];
+const getCategoryBadgeClass = (label: string) => {
+  let hash = 0;
+  for (let i = 0; i < label.length; i++) {
+    hash = (hash * 31 + label.charCodeAt(i)) >>> 0;
+  }
+  return CATEGORY_BADGE_PALETTE[hash % CATEGORY_BADGE_PALETTE.length];
 };
 
 const rawMaterialSchema = z.object({
   code: z.string().min(1, 'Code is required'),
   name: z.string().min(1, 'Name is required'),
-  materialType: z.string().default('CHEMICAL'),
+  categoryId: z.string().min(1, 'Material Category is required'),
   unitId: z.string().min(1, 'Unit is required'),
   hsnCode: z.string().optional(),
   currentStock: z.coerce.number().min(0).default(0),
@@ -40,17 +45,21 @@ const RawMaterialMaster = () => {
   const queryClient = useQueryClient();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterType, setFilterType] = useState('ALL');
+  const [filterCategoryId, setFilterCategoryId] = useState<string>('ALL');
   const [isFullTable, setIsFullTable] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<any>(null);
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null);
+  const [editingCategoryName, setEditingCategoryName] = useState('');
 
-  const { register, handleSubmit, reset, setValue, getValues, formState: { errors } } = useForm<RawMaterialFormValues>({
+  const { register, control, handleSubmit, reset, setValue, getValues, formState: { errors } } = useForm<RawMaterialFormValues>({
     resolver: zodResolver(rawMaterialSchema) as any,
     defaultValues: {
       code: '',
       name: '',
-      materialType: 'CHEMICAL',
+      categoryId: '',
       unitId: '',
       hsnCode: '',
       currentStock: '' as any,
@@ -63,6 +72,11 @@ const RawMaterialMaster = () => {
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
 
   const { data: units = [] } = useQuery({ queryKey: ['units'], queryFn: async () => (await api.get('/units')).data });
+
+  const { data: materialCategories = [] } = useQuery({
+    queryKey: ['rawMaterialCategories'],
+    queryFn: async () => (await api.get('/raw-material-categories')).data,
+  });
 
   const { data: rawMaterials = [], isLoading } = useQuery({ 
     queryKey: ['rawMaterials'], 
@@ -101,16 +115,62 @@ const RawMaterialMaster = () => {
   }, [itemToDelete, isLeaveModalOpen, isMobileDrawerOpen, navigate, rawMaterials]);
 
   const filteredMaterials = rawMaterials.filter((m: any) => {
-    if (filterType !== 'ALL' && (m.materialType || 'CHEMICAL') !== filterType) return false;
+    if (filterCategoryId === 'UNCATEGORIZED' && m.categoryId) return false;
+    if (filterCategoryId !== 'ALL' && filterCategoryId !== 'UNCATEGORIZED' && String(m.categoryId || '') !== filterCategoryId) return false;
     if (searchTerm && !m.name.toLowerCase().includes(searchTerm.toLowerCase()) && !m.code.toLowerCase().includes(searchTerm.toLowerCase())) return false;
     return true;
+  });
+
+  const uncategorizedCount = rawMaterials.filter((m: any) => !m.categoryId).length;
+
+  const createCategoryMutation = useMutation({
+    mutationFn: (name: string) => api.post('/raw-material-categories', { name }),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['rawMaterialCategories'] });
+      setValue('categoryId', String(res.data.id), { shouldValidate: true });
+      setNewCategoryName('');
+      toast.success(`Category "${res.data.name}" added!`);
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || 'Failed to add category');
+    },
+  });
+
+  const updateCategoryMutation = useMutation({
+    mutationFn: ({ id, name }: { id: number; name: string }) => api.patch(`/raw-material-categories/${id}`, { name }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rawMaterialCategories'] });
+      queryClient.invalidateQueries({ queryKey: ['rawMaterials'] });
+      setEditingCategoryId(null);
+      setEditingCategoryName('');
+      toast.success('Category updated!');
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || 'Failed to update category');
+    },
+  });
+
+  const deleteCategoryMutation = useMutation({
+    mutationFn: (id: number) => api.delete(`/raw-material-categories/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rawMaterialCategories'] });
+      toast.success('Category deleted!');
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || 'Cannot delete category');
+    },
   });
 
   const mutation = useMutation({
     mutationFn: async (data: RawMaterialFormValues) => {
       const payload = {
-        ...data,
-        unitId: parseInt(data.unitId || '0'),
+        code: data.code,
+        name: data.name,
+        categoryId: parseInt(data.categoryId, 10),
+        unitId: parseInt(data.unitId || '0', 10),
+        hsnCode: data.hsnCode || undefined,
+        currentStock: data.currentStock,
+        purchaseRate: data.purchaseRate,
       };
       
       if (editingId) {
@@ -161,7 +221,7 @@ const RawMaterialMaster = () => {
     reset({
       code: generateNextCode(),
       name: '',
-      materialType: 'CHEMICAL',
+      categoryId: materialCategories[0]?.id ? String(materialCategories[0].id) : '',
       unitId: '',
       hsnCode: '',
       currentStock: '' as any,
@@ -175,7 +235,7 @@ const RawMaterialMaster = () => {
     setEditingId(material.id);
     setValue('code', material.code);
     setValue('name', material.name);
-    setValue('materialType', material.materialType || 'CHEMICAL');
+    setValue('categoryId', material.categoryId ? String(material.categoryId) : '');
     setValue('unitId', material.unitId ? material.unitId.toString() : '');
     setValue('hsnCode', material.hsnCode || '');
     setValue('currentStock', Number(material.currentStock));
@@ -235,22 +295,53 @@ const RawMaterialMaster = () => {
             <input 
               {...register('name')}
               type="text" 
-              placeholder="e.g. Acid Slurry / 250ML Bottle / 250ML Box"
+              placeholder="Enter raw material name"
               className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px]"
             />
             {errors.name && <span className="text-red-500 text-xs mt-1 block">{errors.name.message}</span>}
           </div>
 
           <div>
-            <label className="block text-[12px] font-bold text-[#1F2937] mb-1">Material Category / Type *</label>
-            <select
-              {...register('materialType')}
-              className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px] bg-white font-semibold"
-            >
-              {MATERIAL_TYPES.map(t => (
-                <option key={t.value} value={t.value}>{t.label}</option>
-              ))}
-            </select>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-[12px] font-bold text-[#1F2937]">Material Category / Type *</label>
+              <button
+                type="button"
+                onClick={() => setIsCategoryModalOpen(true)}
+                className="text-[11px] font-bold text-[#3B82F6] hover:underline flex items-center gap-1"
+              >
+                <FolderPlus size={12} /> Manage Categories
+              </button>
+            </div>
+            <div className="flex gap-1.5 items-start">
+              <div className="flex-1">
+                <Controller
+                  name="categoryId"
+                  control={control}
+                  render={({ field }) => (
+                    <SearchableSelect
+                      creatable={true}
+                      value={field.value}
+                      onChange={(val) => field.onChange(val ? String(val) : '')}
+                      onCreate={(name) => createCategoryMutation.mutate(name)}
+                      placeholder="Select or type new category..."
+                      options={materialCategories.map((c: any) => ({
+                        value: String(c.id),
+                        label: c.name,
+                      }))}
+                    />
+                  )}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCategoryModalOpen(true)}
+                title="Add / Manage Material Categories"
+                className="h-[38px] px-2.5 bg-blue-50 hover:bg-blue-100 text-[#3B82F6] border border-blue-200 rounded flex items-center justify-center shrink-0"
+              >
+                <Plus size={16} />
+              </button>
+            </div>
+            {errors.categoryId && <span className="text-red-500 text-xs mt-1 block">{errors.categoryId.message}</span>}
           </div>
 
           <div>
@@ -347,24 +438,33 @@ const RawMaterialMaster = () => {
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
-              onClick={() => setFilterType('ALL')}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${filterType === 'ALL' ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-100'}`}
+              onClick={() => setFilterCategoryId('ALL')}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${filterCategoryId === 'ALL' ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-100'}`}
             >
               All ({rawMaterials.length})
             </button>
-            {MATERIAL_TYPES.map(t => {
-              const count = rawMaterials.filter((m: any) => (m.materialType || 'CHEMICAL') === t.value).length;
+            {materialCategories.map((c: any) => {
+              const count = rawMaterials.filter((m: any) => Number(m.categoryId) === Number(c.id)).length;
               return (
                 <button
-                  key={t.value}
+                  key={c.id}
                   type="button"
-                  onClick={() => setFilterType(t.value)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${filterType === t.value ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-100'}`}
+                  onClick={() => setFilterCategoryId(String(c.id))}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${filterCategoryId === String(c.id) ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-100'}`}
                 >
-                  {t.label.split(' / ')[0]} ({count})
+                  {c.name} ({count})
                 </button>
               );
             })}
+            {uncategorizedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setFilterCategoryId('UNCATEGORIZED')}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${filterCategoryId === 'UNCATEGORIZED' ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-100'}`}
+              >
+                Uncategorized ({uncategorizedCount})
+              </button>
+            )}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
             <div className="flex-1">
@@ -398,7 +498,7 @@ const RawMaterialMaster = () => {
                 <th className="px-3 py-2 border-r border-[#444] text-center w-8">#</th>
                 <th className="px-3 py-2 border-r border-[#444]">Code</th>
                 <th className="px-3 py-2 border-r border-[#444]">Material Name</th>
-                <th className="px-3 py-2 border-r border-[#444]">Type</th>
+                <th className="px-3 py-2 border-r border-[#444]">Category</th>
                 <th className="px-3 py-2 border-r border-[#444]">HSN Code</th>
                 <th className="px-3 py-2 border-r border-[#444] text-center">Unit</th>
                 <th className="px-3 py-2 border-r border-[#444] text-center">Stock</th>
@@ -413,16 +513,20 @@ const RawMaterialMaster = () => {
                 <tr><td colSpan={9} className="text-center p-4">No materials found.</td></tr>
               ) : (
                 filteredMaterials.map((material: any, index: number) => {
-                  const typeMeta = getMaterialTypeBadge(material.materialType);
+                  const categoryLabel = material.category?.name || material.materialType || '';
                   return (
                   <tr key={material.id} className={`border-b border-[#E5E7EB] ${index % 2 === 0 ? 'bg-white' : 'bg-[#F9F9F9]'} hover:bg-blue-50`}>
                     <td className="px-3 py-2.5 border-r border-[#E5E7EB] text-center font-bold text-gray-700">{index + 1}</td>
                     <td className="px-3 py-2.5 border-r border-[#E5E7EB] font-bold text-[#3B82F6]">{material.code}</td>
                     <td className="px-3 py-2.5 border-r border-[#E5E7EB] font-bold text-[#1F2937]">{material.name}</td>
                     <td className="px-3 py-2.5 border-r border-[#E5E7EB]">
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${typeMeta.badge}`}>
-                        {typeMeta.label.split(' / ')[0]}
-                      </span>
+                      {categoryLabel ? (
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getCategoryBadgeClass(categoryLabel)}`}>
+                          {categoryLabel}
+                        </span>
+                      ) : (
+                        <span className="text-gray-400 text-[11px]">-</span>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 border-r border-[#E5E7EB] text-gray-500">{material.hsnCode || '-'}</td>
                     <td className="px-3 py-2.5 border-r border-[#E5E7EB] text-center">{material.unit?.name || '-'}</td>
@@ -466,6 +570,105 @@ const RawMaterialMaster = () => {
         onClose={() => setIsLeaveModalOpen(false)} 
         onConfirm={() => navigate('/dashboard')} 
       />
+
+      {isCategoryModalOpen && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-lg shadow-2xl w-full max-w-md overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="bg-[#3B82F6] text-white px-4 py-3 flex items-center justify-between shrink-0">
+              <h3 className="font-bold text-[14px] uppercase flex items-center gap-2">
+                <FolderPlus size={16} /> Material Categories
+              </h3>
+              <button type="button" onClick={() => setIsCategoryModalOpen(false)} className="hover:bg-white/20 p-1 rounded">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="p-4 border-b border-gray-200 flex gap-2">
+              <input
+                type="text"
+                value={newCategoryName}
+                onChange={(e) => setNewCategoryName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && newCategoryName.trim()) {
+                    e.preventDefault();
+                    createCategoryMutation.mutate(newCategoryName.trim());
+                  }
+                }}
+                placeholder="New category name (e.g. Raw Liquid)"
+                className="flex-1 px-3 py-1.5 border border-gray-300 rounded text-[13px] outline-none focus:border-[#3B82F6]"
+              />
+              <button
+                type="button"
+                disabled={!newCategoryName.trim() || createCategoryMutation.isPending}
+                onClick={() => createCategoryMutation.mutate(newCategoryName.trim())}
+                className="bg-[#16A34A] hover:bg-[#15803D] text-white font-bold px-3 py-1.5 rounded text-[12px] flex items-center gap-1 disabled:opacity-50"
+              >
+                <Plus size={14} /> Add
+              </button>
+            </div>
+            <div className="p-4 overflow-y-auto space-y-2 flex-1">
+              {materialCategories.length === 0 ? (
+                <p className="text-center text-gray-500 text-xs py-4">No categories added yet. Add one above!</p>
+              ) : (
+                materialCategories.map((cat: any) => (
+                  <div key={cat.id} className="flex items-center justify-between gap-2 p-2 rounded border border-gray-200 bg-gray-50">
+                    {editingCategoryId === cat.id ? (
+                      <div className="flex-1 flex gap-1.5">
+                        <input
+                          type="text"
+                          value={editingCategoryName}
+                          onChange={(e) => setEditingCategoryName(e.target.value)}
+                          className="flex-1 px-2 py-1 border border-blue-400 rounded text-[12px] bg-white outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => editingCategoryName.trim() && updateCategoryMutation.mutate({ id: cat.id, name: editingCategoryName.trim() })}
+                          className="px-2 py-1 bg-blue-600 text-white rounded text-[11px] font-bold"
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setEditingCategoryId(null); setEditingCategoryName(''); }}
+                          className="px-2 py-1 bg-gray-300 text-gray-800 rounded text-[11px] font-bold"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-2">
+                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${getCategoryBadgeClass(cat.name)}`}>
+                            {cat.name}
+                          </span>
+                          <span className="text-[11px] text-gray-500">({cat._count?.rawMaterials || 0} items)</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => { setEditingCategoryId(cat.id); setEditingCategoryName(cat.name); }}
+                            className="text-blue-600 hover:bg-blue-100 p-1 rounded"
+                            title="Rename"
+                          >
+                            <Edit size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteCategoryMutation.mutate(cat.id)}
+                            className="text-red-600 hover:bg-red-100 p-1 rounded"
+                            title="Delete"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

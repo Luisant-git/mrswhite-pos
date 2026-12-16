@@ -190,7 +190,7 @@ const MainLayout = () => {
         // If we are not on the dashboard/home, navigate back
         const path = window.location.pathname;
         const isDataEntryPath =
-          ['/purchase/new', '/sales/pos', '/sales/estimation', '/purchase/return', '/sales/return', '/production', '/production/packaging', '/raw-materials/purchase'].includes(path) ||
+          ['/purchase/new', '/sales/pos', '/sales/estimation', '/purchase/return', '/sales/return', '/production', '/raw-materials/purchase'].includes(path) ||
           path.startsWith('/master') ||
           path.startsWith('/expenses') ||
           path.startsWith('/raw-materials/master');
@@ -227,12 +227,12 @@ const MainLayout = () => {
     true, // Dashboard
     hasAnyPerm(['master_products', 'mfg_product_master', 'master_brands', 'master_categories', 'master_units', 'master_suppliers', 'master_customers', 'master_payment_modes', 'master_payment_types', 'master_expense_categories']),
     hasAnyPerm(['purchase_entry', 'purchase_list', 'purchase_return', 'purchase_payments']),
-    hasAnyPerm(['mfg_rm_master', 'mfg_rm_purchase', 'mfg_production', 'mfg_packaging', 'mfg_product_master']),
+    hasAnyPerm(['mfg_rm_master', 'mfg_rm_purchase', 'mfg_production', 'mfg_product_master']),
     hasAnyPerm(['sales_pos', 'sales_return', 'sales_receipts']),
     hasPerm('sales_estimation'),
     hasPerm('expenses_entry'),
     hasAnyPerm(['services_items', 'services_sales', 'services_sales_list']),
-    hasAnyPerm(['reports_sales', 'reports_sales_return', 'reports_estimations', 'reports_purchase', 'reports_purchase_return', 'reports_rm_purchase', 'reports_production', 'reports_batch_pnl', 'reports_stock', 'reports_profit_ledger', 'reports_service_sales', 'reports_customer_receipts', 'reports_supplier_payments'])
+    hasAnyPerm(['reports_sales', 'reports_sales_return', 'reports_estimations', 'reports_purchase', 'reports_purchase_return', 'reports_rm_purchase', 'reports_rm_stock', 'reports_production', 'reports_batch_pnl', 'reports_stock', 'reports_profit_ledger', 'reports_service_sales', 'reports_customer_receipts', 'reports_supplier_payments'])
   ].filter(Boolean).length;
 
   const isCrowded = visibleMenusCount >= 8;
@@ -280,11 +280,10 @@ const MainLayout = () => {
             </MobileNavDropdown>
 
             <MobileNavDropdown title="Manufacturing" icon="fa-industry" isActive={isManufacturingActive}>
-              <MobileDropdownItem to="/production/products" icon="fa-cubes" title="Product & Pack Master" />
+              <MobileDropdownItem to="/production/products" icon="fa-cubes" title="Manufacturing Products" />
               <MobileDropdownItem to="/raw-materials/master" icon="fa-database" title="Raw Material Master" />
               <MobileDropdownItem to="/raw-materials/purchase" icon="fa-shopping-cart" title="Raw Material Purchase" />
               {hasPerm('mfg_production') && <MobileDropdownItem to="/production" icon="fa-cogs" title="Production Entry" />}
-              {hasAnyPerm(['mfg_packaging', 'mfg_production']) && <MobileDropdownItem to="/production/packaging" icon="fa-archive" title="Packaging Entry" />}
             </MobileNavDropdown>
 
             <MobileNavDropdown title="Sales" icon="fa-shopping-cart" isActive={isSalesActive && location.pathname !== '/sales/estimation' && location.pathname !== '/sales/orders'}>
@@ -322,6 +321,7 @@ const MainLayout = () => {
               {hasPerm('reports_supplier_payments') && <MobileDropdownItem to="/reports/supplier-payments" icon="fa-credit-card" title="Supplier Payments & Payables Report" />}
               <div className="my-1 border-t border-[#2A3F54]/30"></div>
               <MobileDropdownItem to="/reports/raw-material-purchase" icon="fa-truck" title="RM Purchase Report" />
+              <MobileDropdownItem to="/reports/raw-material-stock" icon="fa-cubes" title="RM Stock & Usage" />
               <MobileDropdownItem to="/reports/production" icon="fa-industry" title="Production Report" />
               <MobileDropdownItem to="/reports/batch-pnl" icon="fa-pie-chart" title="Batch P&L Report" />
               <div className="my-1 border-t border-[#2A3F54]/30"></div>
@@ -362,7 +362,7 @@ const MainLayout = () => {
                   onClick={() => {
                     const currentPath = location.pathname;
                     const isDataEntryPath =
-                      ['/purchase/new', '/sales/pos', '/sales/estimation', '/purchase/return', '/sales/return', '/production', '/production/packaging', '/raw-materials/purchase'].includes(currentPath) ||
+                      ['/purchase/new', '/sales/pos', '/sales/estimation', '/purchase/return', '/sales/return', '/production', '/raw-materials/purchase'].includes(currentPath) ||
                       currentPath.startsWith('/master') ||
                       currentPath.startsWith('/expenses') ||
                       currentPath.startsWith('/raw-materials/master');
@@ -419,14 +419,13 @@ const MainLayout = () => {
                     </NavDropdown>
                   )}
 
-                  {hasAnyPerm(['mfg_rm_master', 'mfg_rm_purchase', 'mfg_production', 'mfg_packaging', 'mfg_product_master']) && (
+                  {hasAnyPerm(['mfg_rm_master', 'mfg_rm_purchase', 'mfg_production', 'mfg_product_master']) && (
                     <NavDropdown title="Manufacturing" icon="fa-industry" isActive={isManufacturingActive} compact={showBackButton} isCrowded={isCrowded}>
-                      {hasPerm('mfg_product_master') && <DropdownItem to="/production/products" icon="fa-cubes" title="Product & Pack Master" />}
+                      {hasPerm('mfg_product_master') && <DropdownItem to="/production/products" icon="fa-cubes" title="Manufacturing Products" />}
                       {hasPerm('mfg_rm_master') && <DropdownItem to="/raw-materials/master" icon="fa-database" title="Raw Material Master" />}
                       {hasPerm('mfg_rm_purchase') && <DropdownItem to="/raw-materials/purchase" icon="fa-shopping-cart" title="Raw Material Purchase" />}
                       <div className="h-px bg-gray-100 my-1 mx-4"></div>
                       {hasPerm('mfg_production') && <DropdownItem to="/production" icon="fa-cogs" title="Production Entry" />}
-                      {hasAnyPerm(['mfg_packaging', 'mfg_production']) && <DropdownItem to="/production/packaging" icon="fa-archive" title="Packaging Entry" />}
                     </NavDropdown>
                   )}
 
@@ -458,7 +457,7 @@ const MainLayout = () => {
                     </NavDropdown>
                   )}
 
-                  {hasAnyPerm(['reports_sales', 'reports_sales_return', 'reports_estimations', 'reports_purchase', 'reports_purchase_return', 'reports_rm_purchase', 'reports_production', 'reports_batch_pnl', 'reports_stock', 'reports_order_stock', 'reports_profit_ledger', 'reports_service_sales', 'reports_customer_receipts', 'reports_supplier_payments']) && (
+                  {hasAnyPerm(['reports_sales', 'reports_sales_return', 'reports_estimations', 'reports_purchase', 'reports_purchase_return', 'reports_rm_purchase', 'reports_rm_stock', 'reports_production', 'reports_batch_pnl', 'reports_stock', 'reports_order_stock', 'reports_profit_ledger', 'reports_service_sales', 'reports_customer_receipts', 'reports_supplier_payments']) && (
                     <NavDropdown title="Reports" icon="fa-pie-chart" isActive={isReportsActive} rightAligned compact={showBackButton} isCrowded={isCrowded} widthClass="w-max min-w-[340px]">
                       {(hasPerm('reports_purchase') || hasPerm('reports_purchase_return') || hasPerm('reports_sales') || hasPerm('reports_sales_return') || hasPerm('reports_estimations') || hasPerm('reports_customer_receipts') || hasPerm('reports_supplier_payments')) && (
                         <div className="px-4 py-1.5 text-[11px] font-bold text-gray-400 uppercase tracking-wider">Purchase & Sales</div>
@@ -472,13 +471,16 @@ const MainLayout = () => {
                       {hasPerm('reports_customer_receipts') && <DropdownItem to="/reports/customer-receipts" icon="fa-users" title="Customer Receipts & Overdue" />}
                       {hasPerm('reports_supplier_payments') && <DropdownItem to="/reports/supplier-payments" icon="fa-credit-card" title="Supplier Payments & Payables" />}
 
-                      {(hasPerm('reports_rm_purchase') || hasPerm('reports_production') || hasPerm('reports_batch_pnl')) && (
+                      {(hasPerm('reports_rm_purchase') || hasPerm('reports_rm_stock') || hasPerm('reports_production') || hasPerm('reports_batch_pnl')) && (
                         <>
                           <div className="h-px bg-gray-100 my-1 mx-4"></div>
                           <div className="px-4 py-1.5 text-[11px] font-bold text-gray-400 uppercase tracking-wider">Manufacturing</div>
                         </>
                       )}
                       {hasPerm('reports_rm_purchase') && <DropdownItem to="/reports/raw-material-purchase" icon="fa-truck" title="RM Purchase Report" />}
+                      {(hasPerm('reports_rm_stock') || hasPerm('reports_rm_purchase') || hasPerm('reports_production')) && (
+                        <DropdownItem to="/reports/raw-material-stock" icon="fa-cubes" title="RM Stock & Usage" />
+                      )}
                       {hasPerm('reports_production') && <DropdownItem to="/reports/production" icon="fa-industry" title="Production Report" />}
                       {hasPerm('reports_batch_pnl') && <DropdownItem to="/reports/batch-pnl" icon="fa-pie-chart" title="Batch P&L Report" />}
 
@@ -645,13 +647,12 @@ const MainLayout = () => {
                   </MobileNavDropdown>
                 )}
 
-                {hasAnyPerm(['mfg_rm_master', 'mfg_rm_purchase', 'mfg_production', 'mfg_packaging', 'mfg_product_master']) && (
+                {hasAnyPerm(['mfg_rm_master', 'mfg_rm_purchase', 'mfg_production', 'mfg_product_master']) && (
                   <MobileNavDropdown title="Manufacturing" icon="fa-industry" isActive={isManufacturingActive}>
-                    {hasPerm('mfg_product_master') && <MobileDropdownItem to="/production/products" icon="fa-cubes" title="Product & Pack Master" onClick={closeMobileMenu} />}
+                    {hasPerm('mfg_product_master') && <MobileDropdownItem to="/production/products" icon="fa-cubes" title="Manufacturing Products" onClick={closeMobileMenu} />}
                     {hasPerm('mfg_rm_master') && <MobileDropdownItem to="/raw-materials/master" icon="fa-database" title="Raw Material Master" onClick={closeMobileMenu} />}
                     {hasPerm('mfg_rm_purchase') && <MobileDropdownItem to="/raw-materials/purchase" icon="fa-shopping-cart" title="Raw Material Purchase" onClick={closeMobileMenu} />}
                     {hasPerm('mfg_production') && <MobileDropdownItem to="/production" icon="fa-cogs" title="Production Entry" onClick={closeMobileMenu} />}
-                    {hasAnyPerm(['mfg_packaging', 'mfg_production']) && <MobileDropdownItem to="/production/packaging" icon="fa-archive" title="Packaging Entry" onClick={closeMobileMenu} />}
                   </MobileNavDropdown>
                 )}
 
@@ -675,7 +676,7 @@ const MainLayout = () => {
                   </MobileNavDropdown>
                 )}
 
-                {hasAnyPerm(['reports_sales', 'reports_sales_return', 'reports_estimations', 'reports_purchase', 'reports_purchase_return', 'reports_rm_purchase', 'reports_production', 'reports_batch_pnl', 'reports_stock', 'reports_order_stock', 'reports_profit_ledger', 'reports_customer_receipts', 'reports_supplier_payments']) && (
+                {hasAnyPerm(['reports_sales', 'reports_sales_return', 'reports_estimations', 'reports_purchase', 'reports_purchase_return', 'reports_rm_purchase', 'reports_rm_stock', 'reports_production', 'reports_batch_pnl', 'reports_stock', 'reports_order_stock', 'reports_profit_ledger', 'reports_customer_receipts', 'reports_supplier_payments']) && (
                   <MobileNavDropdown title="Reports" icon="fa-pie-chart" isActive={isReportsActive}>
                     {hasPerm('reports_sales') && <MobileDropdownItem to="/reports/sales" icon="fa-line-chart" title="Sales Report" onClick={closeMobileMenu} />}
                     {hasPerm('reports_sales_return') && <MobileDropdownItem to="/reports/sales-return" icon="fa-mail-reply" title="Sales Return Report" isDanger onClick={closeMobileMenu} />}
@@ -686,8 +687,11 @@ const MainLayout = () => {
                     {hasPerm('reports_customer_receipts') && <MobileDropdownItem to="/reports/customer-receipts" icon="fa-users" title="Customer Receipts & Overdue" onClick={closeMobileMenu} />}
                     {hasPerm('reports_supplier_payments') && <MobileDropdownItem to="/reports/supplier-payments" icon="fa-credit-card" title="Supplier Payments & Payables" onClick={closeMobileMenu} />}
 
-                    {hasPerm('reports_rm_purchase') && <MobileDropdownItem to="/reports/raw-material-purchase" icon="fa-truck" title="RM Purchase Report" />}
-                    {hasPerm('reports_production') && <MobileDropdownItem to="/reports/production" icon="fa-industry" title="Production Report" />}
+                    {hasPerm('reports_rm_purchase') && <MobileDropdownItem to="/reports/raw-material-purchase" icon="fa-truck" title="RM Purchase Report" onClick={closeMobileMenu} />}
+                    {(hasPerm('reports_rm_stock') || hasPerm('reports_rm_purchase') || hasPerm('reports_production')) && (
+                      <MobileDropdownItem to="/reports/raw-material-stock" icon="fa-cubes" title="RM Stock & Usage" onClick={closeMobileMenu} />
+                    )}
+                    {hasPerm('reports_production') && <MobileDropdownItem to="/reports/production" icon="fa-industry" title="Production Report" onClick={closeMobileMenu} />}
                     {hasPerm('reports_batch_pnl') && <MobileDropdownItem to="/reports/batch-pnl" icon="fa-pie-chart" title="Batch P&L Report" />}
 
                     {hasPerm('reports_stock') && <MobileDropdownItem to="/reports/stock" icon="fa-cubes" title="Stock As On Date" />}

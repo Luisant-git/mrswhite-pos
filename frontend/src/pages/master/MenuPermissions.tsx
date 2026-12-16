@@ -42,7 +42,6 @@ const MODULES = [
       { id: 'mfg_rm_master', name: 'Raw Material Master' },
       { id: 'mfg_rm_purchase', name: 'Raw Material Purchase' },
       { id: 'mfg_production', name: 'Production Entry' },
-      { id: 'mfg_packaging', name: 'Packaging Entry' },
     ]
   },
   {
@@ -94,6 +93,7 @@ const MODULES = [
       { id: 'reports_product_wise_sales', name: 'Product & Supplier Wise Sales Report' },
       { id: 'reports_estimations', name: 'Estimation Report' },
       { id: 'reports_rm_purchase', name: 'RM Purchase Report' },
+      { id: 'reports_rm_stock', name: 'RM Stock & Usage Report' },
       { id: 'reports_production', name: 'Production Report' },
       { id: 'reports_batch_pnl', name: 'Batch P&L Report' },
       { id: 'reports_stock', name: 'Stock As On Date' },

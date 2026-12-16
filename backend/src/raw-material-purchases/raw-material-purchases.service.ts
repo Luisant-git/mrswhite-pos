@@ -72,7 +72,11 @@ export class RawMaterialPurchasesService {
         supplier: true,
         paymentMode: true,
         items: {
-          include: { rawMaterial: true }
+          include: {
+            rawMaterial: {
+              include: { category: true, unit: true }
+            }
+          }
         }
       },
       orderBy: { date: 'desc' }
@@ -86,7 +90,11 @@ export class RawMaterialPurchasesService {
         supplier: true,
         paymentMode: true,
         items: {
-          include: { rawMaterial: true }
+          include: {
+            rawMaterial: {
+              include: { category: true, unit: true }
+            }
+          }
         }
       }
     });

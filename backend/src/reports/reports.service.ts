@@ -94,34 +94,38 @@ export class ReportsService {
   }
 
   async getBatchProfitAndLoss(workName?: string, productId?: number) {
-    // 1. Check new ProductionBatch records first
-    const batchWhere: any = {};
+    // 1. Check ProductionBatch records first
+    const andClauses: any[] = [];
     if (workName) {
-      batchWhere.OR = [
-        { batchNo: workName },
-        { workName },
-      ];
+      andClauses.push({
+        OR: [
+          { batchNo: workName },
+          { workName },
+        ],
+      });
     }
     if (productId) {
       const pid = Number(productId);
-      batchWhere.OR = [
-        ...(batchWhere.OR || []),
-        { finishedProductId: pid },
-        { packagingEntries: { some: { items: { some: { productId: pid } } } } },
-      ];
+      andClauses.push({
+        OR: [
+          { finishedProductId: pid },
+          { packagingEntries: { some: { items: { some: { productId: pid } } } } },
+        ],
+      });
     }
+    const batchWhere: any = andClauses.length > 0 ? { AND: andClauses } : {};
 
     const batches = await this.prisma.productionBatch.findMany({
       where: batchWhere,
       include: {
-        inputs: { include: { rawMaterial: true } },
-        finishedProduct: true,
+        inputs: { include: { rawMaterial: { include: { unit: true, category: true } } } },
+        finishedProduct: { include: { unit: true } },
         packagingEntries: {
           include: {
             items: {
               include: {
                 product: true,
-                materialsUsed: { include: { rawMaterial: true } },
+                materialsUsed: { include: { rawMaterial: { include: { unit: true } } } },
               },
             },
           },
@@ -134,7 +138,7 @@ export class ReportsService {
       let totalRevenue = 0;
       let totalProducedQty = 0;
       let wastageQty = 0;
-      const materialsUsed: Record<string, { quantity: number; cost: number; name: string }> = {};
+      const materialsUsed: Record<string, { quantity: number; cost: number; name: string; unit: string; category: string }> = {};
 
       for (const batch of batches) {
         const produced = Number(batch.producedQty || 0);
@@ -144,13 +148,17 @@ export class ReportsService {
           const qty = Number(inp.quantity || 0);
           const cost = Number(inp.cost || 0) || qty * Number(inp.rawMaterial?.purchaseRate || 0);
           totalCost += cost;
-          const matName = inp.rawMaterial?.name || 'Chemical';
-          if (!materialsUsed[matName]) materialsUsed[matName] = { quantity: 0, cost: 0, name: matName };
+          const matName = inp.rawMaterial?.name || 'Raw Material';
+          const unitName = inp.rawMaterial?.unit?.shortCode || inp.rawMaterial?.unit?.name || '';
+          const catName = inp.rawMaterial?.category?.name || inp.rawMaterial?.materialType || '';
+          if (!materialsUsed[matName]) {
+            materialsUsed[matName] = { quantity: 0, cost: 0, name: matName, unit: unitName, category: catName };
+          }
           materialsUsed[matName].quantity += qty;
           materialsUsed[matName].cost += cost;
         }
 
-        if (batch.productionMode === 'DIRECT' && batch.finishedProduct) {
+        if (batch.finishedProduct) {
           totalProducedQty += produced;
           totalRevenue += produced * Number(batch.finishedProduct.sellingRate || 0);
         } else {
@@ -164,8 +172,11 @@ export class ReportsService {
                 const mQty = Number(mu.quantityUsed || 0);
                 const mCost = Number(mu.cost || 0) || mQty * Number(mu.rawMaterial?.purchaseRate || 0);
                 totalCost += mCost;
-                const matName = `${mu.rawMaterial?.name || 'Packaging'} (${mu.materialRole})`;
-                if (!materialsUsed[matName]) materialsUsed[matName] = { quantity: 0, cost: 0, name: matName };
+                const matName = `${mu.rawMaterial?.name || 'Material'} (${mu.materialRole})`;
+                const unitName = mu.rawMaterial?.unit?.shortCode || '';
+                if (!materialsUsed[matName]) {
+                  materialsUsed[matName] = { quantity: 0, cost: 0, name: matName, unit: unitName, category: '' };
+                }
                 materialsUsed[matName].quantity += mQty;
                 materialsUsed[matName].cost += mCost;
               }
@@ -526,5 +537,111 @@ export class ReportsService {
     }
 
     return groupsArray.sort((a: any, b: any) => a.supplierName.localeCompare(b.supplierName));
+  }
+
+  async getRawMaterialStockReport(categoryId?: number, fromDate?: string, toDate?: string) {
+    const dateRange: any = {};
+    if (fromDate || toDate) {
+      if (fromDate) dateRange.gte = new Date(fromDate);
+      if (toDate) {
+        const end = new Date(toDate);
+        end.setHours(23, 59, 59, 999);
+        dateRange.lte = end;
+      }
+    }
+
+    const materials = await this.prisma.rawMaterial.findMany({
+      where: categoryId ? { categoryId: Number(categoryId) } : undefined,
+      include: {
+        unit: true,
+        category: true,
+        rawMaterialPurchaseItems: {
+          where: fromDate || toDate ? { rawMaterialPurchase: { date: dateRange } } : undefined,
+          select: { quantity: true, amount: true },
+        },
+        batchInputs: {
+          where: fromDate || toDate ? { batch: { date: dateRange } } : undefined,
+          include: {
+            batch: {
+              select: {
+                bulkProductName: true,
+                finishedProduct: { select: { name: true } },
+              },
+            },
+          },
+        },
+        productionRawMaterials: {
+          where: fromDate || toDate ? { date: dateRange } : undefined,
+          include: {
+            finishedProduct: { select: { name: true } },
+          },
+        },
+      },
+      orderBy: [{ name: 'asc' }],
+    });
+
+    let totalStockValue = 0;
+    let totalPurchasedAmount = 0;
+    let totalConsumedCost = 0;
+    let zeroStockCount = 0;
+
+    const items = materials.map((m) => {
+      const currentStock = Number(m.currentStock || 0);
+      const purchaseRate = Number(m.purchaseRate || 0);
+      const stockValue = Number((currentStock * purchaseRate).toFixed(2));
+      if (currentStock <= 0) zeroStockCount += 1;
+      totalStockValue += stockValue;
+
+      const purchasedQty = m.rawMaterialPurchaseItems.reduce((s, it) => s + Number(it.quantity || 0), 0);
+      const purchasedAmount = m.rawMaterialPurchaseItems.reduce((s, it) => s + Number(it.amount || 0), 0);
+      totalPurchasedAmount += purchasedAmount;
+
+      const batchConsumedQty = m.batchInputs.reduce((s, inp) => s + Number(inp.quantity || 0), 0);
+      const batchConsumedCost = m.batchInputs.reduce(
+        (s, inp) => s + (Number(inp.cost || 0) || Number(inp.quantity || 0) * purchaseRate),
+        0,
+      );
+      const legacyConsumedQty = m.productionRawMaterials.reduce((s, pr) => s + Number(pr.intakeQuantity || 0), 0);
+      const legacyConsumedCost = legacyConsumedQty * purchaseRate;
+
+      const consumedQty = Number((batchConsumedQty + legacyConsumedQty).toFixed(4));
+      const consumedCost = Number((batchConsumedCost + legacyConsumedCost).toFixed(2));
+      totalConsumedCost += consumedCost;
+
+      const productNames = Array.from(
+        new Set([
+          ...m.batchInputs.map((b) => b.batch?.finishedProduct?.name || b.batch?.bulkProductName).filter(Boolean),
+          ...m.productionRawMaterials.map((p) => p.finishedProduct?.name).filter(Boolean),
+        ]),
+      ) as string[];
+
+      return {
+        id: m.id,
+        code: m.code,
+        name: m.name,
+        categoryId: m.categoryId,
+        categoryName: m.category?.name || m.materialType || '-',
+        unitName: m.unit?.shortCode || m.unit?.name || '-',
+        purchaseRate,
+        currentStock,
+        stockValue,
+        purchasedQty: Number(purchasedQty.toFixed(4)),
+        purchasedAmount: Number(purchasedAmount.toFixed(2)),
+        consumedQty,
+        consumedCost,
+        usedInProducts: productNames,
+      };
+    });
+
+    return {
+      summary: {
+        totalMaterials: items.length,
+        totalStockValue: Number(totalStockValue.toFixed(2)),
+        totalPurchasedAmount: Number(totalPurchasedAmount.toFixed(2)),
+        totalConsumedCost: Number(totalConsumedCost.toFixed(2)),
+        zeroStockCount,
+      },
+      items,
+    };
   }
 }

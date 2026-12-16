@@ -39,8 +39,9 @@ const BatchPnlReport = () => {
   ).filter(Boolean);
   const batchOptions = uniqueBatchKeys.map(name => {
     const matchedBatch = batches.find((b: any) => b.batchNo === name);
+    const productName = matchedBatch?.finishedProduct?.name || matchedBatch?.bulkProductName || '';
     return {
-      label: matchedBatch ? `${matchedBatch.batchNo} — ${matchedBatch.bulkProductName} (${matchedBatch.workName})` : String(name),
+      label: matchedBatch ? `${matchedBatch.batchNo} — ${productName} (${matchedBatch.workName})` : String(name),
       value: String(name),
     };
   });
@@ -52,12 +53,12 @@ const BatchPnlReport = () => {
     new Set([
       ...batchProductions.map((p: any) => p.finishedProductId),
       ...(selectedBatch?.finishedProductId ? [selectedBatch.finishedProductId] : []),
-      ...(selectedBatch?.packagingEntries?.flatMap((pe: any) => pe.items?.map((it: any) => it.productId) || []) || []),
     ]),
   );
+  const mfgProductIds = new Set(batches.map((b: any) => b.finishedProductId).filter(Boolean));
   const availableProducts = workName
     ? products.filter((p: any) => batchProductIds.includes(p.id))
-    : products.filter((p: any) => p.isManufacturingProduct || p.packSize);
+    : products.filter((p: any) => p.isManufacturingProduct || mfgProductIds.has(p.id));
 
   useEffect(() => {
     if (workName && availableProducts.length === 1) {
@@ -224,21 +225,25 @@ const BatchPnlReport = () => {
                 onClick={() => {
                   const exportData = reportData.materialsUsed.map((m: any) => ({
                     'Material Name': m.name,
-                    'Quantity Consumed': m.quantity,
+                    'Category': m.category || '-',
+                    'Quantity Consumed': `${m.quantity}${m.unit ? ` ${m.unit}` : ''}`,
                     'Total Cost': m.cost,
                   }));
                   exportData.push({
                     'Material Name': 'TOTAL COST',
+                    'Category': '',
                     'Quantity Consumed': '',
                     'Total Cost': reportData.totalCost
                   });
                   exportData.push({
                     'Material Name': 'POTENTIAL REVENUE',
+                    'Category': '',
                     'Quantity Consumed': '',
                     'Total Cost': reportData.totalRevenue
                   });
                   exportData.push({
                     'Material Name': 'NET PROFIT',
+                    'Category': '',
                     'Quantity Consumed': '',
                     'Total Cost': reportData.profit
                   });
@@ -256,23 +261,29 @@ const BatchPnlReport = () => {
                 onClick={() => {
                   const cols: PdfColumn[] = [
                     { header: 'Raw Material Name', dataKey: 'name' },
-                    { header: 'Quantity Consumed', dataKey: 'quantity' },
+                    { header: 'Category', dataKey: 'categoryDisplay' },
+                    { header: 'Quantity Consumed', dataKey: 'qtyDisplay' },
                     { header: 'Total Cost', dataKey: 'cost' },
                   ];
                   const pdfData = [...reportData.materialsUsed.map((m: any) => ({
                     ...m,
+                    categoryDisplay: m.category || '-',
+                    qtyDisplay: `${m.quantity}${m.unit ? ` ${m.unit}` : ''}`,
                     cost: formatCurrency(m.cost)
                   })), {
                     name: 'TOTAL COST',
-                    quantity: '',
+                    categoryDisplay: '',
+                    qtyDisplay: '',
                     cost: formatCurrency(reportData.totalCost)
                   }, {
                     name: 'POTENTIAL REVENUE',
-                    quantity: '',
+                    categoryDisplay: '',
+                    qtyDisplay: '',
                     cost: formatCurrency(reportData.totalRevenue)
                   }, {
                     name: 'NET PROFIT',
-                    quantity: '',
+                    categoryDisplay: '',
+                    qtyDisplay: '',
                     cost: formatCurrency(reportData.profit)
                   }];
                   exportTableToPdf(cols, pdfData, `Batch_PnL_${workName || 'Report'}`, `Batch P&L Report - ${workName}`, settings?.shopName, reportData.materialsUsed.length);
@@ -290,22 +301,24 @@ const BatchPnlReport = () => {
             <thead>
               <tr className="bg-[#0F172A] text-white font-bold">
                 <th className="px-4 py-3 border-r border-[#1E293B]">Raw Material Name</th>
+                <th className="px-4 py-3 border-r border-[#1E293B]">Category</th>
                 <th className="px-4 py-3 border-r border-[#1E293B] text-right">Quantity Consumed</th>
                 <th className="px-4 py-3 border-r border-[#1E293B] text-right">Total Cost</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <TableLoader columns={3} />
+                <TableLoader columns={4} />
               ) : !reportData ? (
-                <tr><td colSpan={3} className="text-center p-6 text-gray-500">Select a batch or product and click Calculate P&L</td></tr>
+                <tr><td colSpan={4} className="text-center p-6 text-gray-500">Select a batch or product and click Calculate P&L</td></tr>
               ) : reportData.materialsUsed.length === 0 ? (
-                <tr><td colSpan={3} className="text-center p-6 text-gray-500">No raw materials consumed for this batch.</td></tr>
+                <tr><td colSpan={4} className="text-center p-6 text-gray-500">No raw materials consumed for this batch.</td></tr>
               ) : (
                 reportData.materialsUsed.map((m: any, index: number) => (
                   <tr key={index} className={`border-b border-[#E2E8F0] ${index % 2 === 0 ? 'bg-white' : 'bg-[#F8FAFC]'} hover:bg-[#EFF6FF]`}>
                     <td className="px-4 py-3 border-r border-[#E2E8F0] font-medium text-[#334155]">{m.name}</td>
-                    <td className="px-4 py-3 border-r border-[#E2E8F0] text-right text-[#475569]">{m.quantity}</td>
+                    <td className="px-4 py-3 border-r border-[#E2E8F0] text-[#64748B]">{m.category || '-'}</td>
+                    <td className="px-4 py-3 border-r border-[#E2E8F0] text-right text-[#475569]">{m.quantity} {m.unit || ''}</td>
                     <td className="px-4 py-3 border-r border-[#E2E8F0] text-right text-[#475569] font-bold">{formatCurrency(m.cost)}</td>
                   </tr>
                 ))
@@ -314,7 +327,7 @@ const BatchPnlReport = () => {
             {reportData && reportData.materialsUsed.length > 0 && (
               <tfoot>
                 <tr className="bg-[#F1F5F9] font-bold">
-                  <td colSpan={2} className="px-4 py-3 border-r border-[#E2E8F0] text-right text-[#334155]">Total Cost</td>
+                  <td colSpan={3} className="px-4 py-3 border-r border-[#E2E8F0] text-right text-[#334155]">Total Cost</td>
                   <td className="px-4 py-3 border-r border-[#E2E8F0] text-right text-red-600">{formatCurrency(reportData.totalCost)}</td>
                 </tr>
               </tfoot>

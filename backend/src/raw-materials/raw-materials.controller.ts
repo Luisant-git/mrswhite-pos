@@ -12,8 +12,8 @@ export class RawMaterialsController {
   }
 
   @Get()
-  findAll(@Query('materialType') materialType?: string) {
-    return this.rawMaterialsService.findAll(materialType);
+  findAll(@Query('materialType') materialType?: string, @Query('categoryId') categoryId?: string) {
+    return this.rawMaterialsService.findAll(materialType, categoryId ? +categoryId : undefined);
   }
 
   @Patch(':id')

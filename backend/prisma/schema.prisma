@@ -640,6 +640,14 @@ model RawMaterialPurchase {
   updatedAt DateTime @updatedAt
 }
 
+model RawMaterialCategory {
+  id           Int           @id @default(autoincrement())
+  name         String        @unique
+  rawMaterials RawMaterial[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
 model RawMaterial {
   id   Int    @id @default(autoincrement())
   name String
@@ -648,7 +656,9 @@ model RawMaterial {
   unitId Int
   unit   Unit @relation(fields: [unitId], references: [id])
 
-  materialType String  @default("CHEMICAL") // CHEMICAL, BOTTLE, BOX, CAP, LABEL, OTHER
+  materialType String               @default("")
+  categoryId   Int?
+  category     RawMaterialCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   hsnCode      String?
   currentStock Decimal @default(0)
   purchaseRate Decimal @default(0)

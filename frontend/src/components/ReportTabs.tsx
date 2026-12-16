@@ -31,6 +31,7 @@ const ReportTabs = () => {
     { name: 'Estimation Report', path: '/reports/estimations', icon: <FileText size={14} /> },
     { name: 'Service Sales Report', path: '/reports/service-sales', icon: <Scissors size={14} /> },
     { name: 'RM Purchase Report', path: '/reports/raw-material-purchase', icon: <Truck size={14} /> },
+    { name: 'RM Stock & Usage', path: '/reports/raw-material-stock', icon: <ClipboardList size={14} /> },
     { name: 'Production Report', path: '/reports/production', icon: <Box size={14} /> },
     { name: 'Batch P&L Report', path: '/reports/batch-pnl', icon: <PieChart size={14} /> },
   ];

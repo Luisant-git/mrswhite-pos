@@ -57,13 +57,13 @@ export class ProductionService {
   }
 
   async createBatch(dto: CreateProductionBatchDto) {
-    const productionMode = dto.productionMode || 'BULK';
+    const productionMode = dto.productionMode || (dto.finishedProductId ? 'DIRECT' : 'BULK');
     const validInputs = (dto.inputs || []).filter(i => Number(i.rawMaterialId) > 0 && Number(i.quantity) > 0);
     if (validInputs.length === 0) {
       throw new BadRequestException('Please add at least one raw material with a valid quantity.');
     }
     if (productionMode === 'DIRECT' && !dto.finishedProductId) {
-      throw new BadRequestException('Finished Product is required for Direct production mode.');
+      throw new BadRequestException('Finished Product is required.');
     }
 
     const batchNo = (dto.batchNo || '').trim() || (await this.getNextBatchCode()).batchNo;
@@ -71,6 +71,22 @@ export class ProductionService {
     const wastageQty = Number(dto.wastageQty || 0);
 
     return this.prisma.$transaction(async (tx) => {
+      let resolvedProductName = (dto.bulkProductName || '').trim();
+      let resolvedUnit = dto.bulkUnit || 'Pcs';
+      if (dto.finishedProductId) {
+        const finishedProd = await tx.product.findUnique({
+          where: { id: dto.finishedProductId },
+          include: { unit: true },
+        });
+        if (!finishedProd) {
+          throw new BadRequestException('Selected Finished Product not found.');
+        }
+        if (!resolvedProductName) resolvedProductName = finishedProd.name;
+        if (!dto.bulkUnit) resolvedUnit = finishedProd.unit?.shortCode || finishedProd.unit?.name || 'Pcs';
+      }
+      if (!resolvedProductName) {
+        throw new BadRequestException('Product Name is required.');
+      }
       // Aggregate requested raw materials to validate stock accurately
       const qtyByMaterial = new Map<number, number>();
       for (const inp of validInputs) {
@@ -122,8 +138,8 @@ export class ProductionService {
           workName: dto.workName.trim(),
           productionMode,
           formulaId: dto.formulaId || null,
-          bulkProductName: dto.bulkProductName.trim(),
-          bulkUnit: dto.bulkUnit || 'Ltr',
+          bulkProductName: resolvedProductName,
+          bulkUnit: resolvedUnit,
           producedQty,
           packagedQty: 0,
           wastageQty,

@@ -17,6 +17,7 @@ const RawMaterialPurchaseReport = () => {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [supplierId, setSupplierId] = useState('');
+  const [categoryId, setCategoryId] = useState('');
   const [invoiceNo, setInvoiceNo] = useState('');
   const [quickSearch, setQuickSearch] = useState('');
   const [viewId, setViewId] = useState<number | null>(null);
@@ -25,6 +26,11 @@ const RawMaterialPurchaseReport = () => {
   const { data: suppliers = [] } = useQuery({
     queryKey: ['suppliers'],
     queryFn: async () => (await api.get('/suppliers')).data
+  });
+
+  const { data: materialCategories = [] } = useQuery({
+    queryKey: ['rawMaterialCategories'],
+    queryFn: async () => (await api.get('/raw-material-categories')).data
   });
 
   // Fetch Report Data
@@ -44,7 +50,13 @@ const RawMaterialPurchaseReport = () => {
         entryNo: `RM-PUR-${p.id.toString().padStart(5, '0')}`,
         invoiceNo: p.invoiceNo || '-',
         date: new Date(p.date).toISOString().split('T')[0],
+        supplierId: p.supplierId,
         supplierName: p.supplier?.name || '-',
+        paymentModeName: p.paymentMode?.name || 'Cash',
+        materialsSummary: (p.items || [])
+          .map((it: any) => `${it.rawMaterial?.name || 'Material'} (${Number(it.quantity)} ${it.rawMaterial?.unit?.shortCode || ''})`)
+          .join(', ') || '-',
+        categoryIds: (p.items || []).map((it: any) => it.rawMaterial?.categoryId).filter(Boolean),
         rawInvoiceValue: Number(p.subtotal) || 0,
         rawNetAmount: Number(p.grandTotal) || 0,
         invoiceValue: formatCurrency(p.subtotal),
@@ -56,12 +68,18 @@ const RawMaterialPurchaseReport = () => {
   });
 
   const filteredPurchases = purchases.filter((p: any) => {
+    if (fromDate && p.date < fromDate) return false;
+    if (toDate && p.date > toDate) return false;
+    if (supplierId && String(p.supplierId) !== supplierId) return false;
+    if (invoiceNo && !p.invoiceNo.toLowerCase().includes(invoiceNo.toLowerCase())) return false;
+    if (categoryId && !p.categoryIds?.includes(Number(categoryId))) return false;
     if (!quickSearch) return true;
     const term = quickSearch.toLowerCase();
     return (
       p.entryNo.toLowerCase().includes(term) ||
       p.invoiceNo.toLowerCase().includes(term) ||
       p.supplierName.toLowerCase().includes(term) ||
+      p.materialsSummary.toLowerCase().includes(term) ||
       p.netAmount.toLowerCase().includes(term)
     );
   });
@@ -82,7 +100,7 @@ const RawMaterialPurchaseReport = () => {
 
       {/* Filter Section */}
       <div className="bg-white border border-[#E2E8F0] shadow-sm rounded-md mb-4 p-4 shrink-0">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end mb-4">
+        <div className="grid grid-cols-1 md:grid-cols-6 gap-4 items-end mb-4">
 
           <div>
             <label className="flex items-center gap-1 text-[12px] text-[#64748B] mb-1 font-bold"><Calendar size={12} /> From Date</label>
@@ -136,6 +154,23 @@ const RawMaterialPurchaseReport = () => {
           </div>
 
           <div>
+            <label className="flex items-center gap-1 text-[12px] text-[#3B82F6] mb-1 font-bold">Material Category</label>
+            <select
+              value={categoryId}
+              onChange={(e) => {
+                setCategoryId(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full px-3 py-1.5 border border-[#CBD5E1] rounded outline-none text-[13px] text-[#334155] bg-white focus:border-[#3B82F6]"
+            >
+              <option value="">All Categories</option>
+              {materialCategories.map((c: any) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
             <label className="flex items-center gap-1 text-[12px] text-[#64748B] mb-1 font-bold">Show</label>
             <select
               value={entriesPerPage}
@@ -163,6 +198,7 @@ const RawMaterialPurchaseReport = () => {
               setFromDate(new Date(new Date().setDate(1)).toISOString().split('T')[0]);
               setToDate(new Date().toISOString().split('T')[0]);
               setSupplierId('');
+              setCategoryId('');
               setInvoiceNo('');
               setQuickSearch('');
             }} className="text-[#64748B] hover:text-[#334155] flex items-center gap-1 text-[13px] font-bold transition-colors">
@@ -197,6 +233,7 @@ const RawMaterialPurchaseReport = () => {
                   'Supplier Invoice No': p.invoiceNo,
                   'Date': p.date,
                   'Supplier Name': p.supplierName,
+                  'Materials Purchased': p.materialsSummary,
                   'Invoice Value': p.invoiceValue,
                   'Transport': p.transportCharge,
                   'Wages': p.wages,
@@ -207,6 +244,7 @@ const RawMaterialPurchaseReport = () => {
                   'Supplier Invoice No': '',
                   'Date': '',
                   'Supplier Name': 'TOTAL:',
+                  'Materials Purchased': '',
                   'Invoice Value': formatCurrency(totalInvoiceValue),
                   'Transport': '',
                   'Wages': '',
@@ -268,6 +306,7 @@ const RawMaterialPurchaseReport = () => {
                 <th className="px-4 py-3 border-r border-[#1E293B]">Invoice No</th>
                 <th className="px-4 py-3 border-r border-[#1E293B]">Date</th>
                 <th className="px-4 py-3 border-r border-[#1E293B]">Supplier Name</th>
+                <th className="px-4 py-3 border-r border-[#1E293B]">Materials Purchased</th>
                 <th className="px-4 py-3 border-r border-[#1E293B]">Payment Mode</th>
                 <th className="px-4 py-3 border-r border-[#1E293B] text-right">Invoice Value</th>
                 <th className="px-4 py-3 border-r border-[#1E293B] text-right">Transport</th>
@@ -278,9 +317,9 @@ const RawMaterialPurchaseReport = () => {
             </thead>
             <tbody>
               {isLoading ? (
-                <TableLoader columns={11} />
+                <TableLoader columns={12} />
               ) : filteredPurchases.length === 0 ? (
-                <tr><td colSpan={11} className="text-center p-6 text-gray-500">No purchase records found.</td></tr>
+                <tr><td colSpan={12} className="text-center p-6 text-gray-500">No purchase records found.</td></tr>
               ) : (
                 paginatedPurchases.map((p: any, index: number) => (
                   <tr key={p.id} className={`border-b border-[#E2E8F0] ${index % 2 === 0 ? 'bg-white' : 'bg-[#F8FAFC]'} hover:bg-[#EFF6FF]`}>
@@ -289,9 +328,10 @@ const RawMaterialPurchaseReport = () => {
                     <td className="px-4 py-3 border-r border-[#E2E8F0] text-black">{p.invoiceNo}</td>
                     <td className="px-4 py-3 border-r border-[#E2E8F0] text-black">{p.date}</td>
                     <td className="px-4 py-3 border-r border-[#E2E8F0] font-medium text-black">{p.supplierName}</td>
+                    <td className="px-4 py-3 border-r border-[#E2E8F0] text-xs text-slate-700 whitespace-normal max-w-xs">{p.materialsSummary}</td>
                     <td className="px-4 py-3 border-r border-[#E2E8F0]">
                       <span className="inline-block px-2 py-1 bg-[#EBF5FF] text-[#2563EB] rounded text-[10px] font-black uppercase tracking-wider">
-                        {p.paymentMode?.name || 'Cash'}
+                        {p.paymentModeName}
                       </span>
                     </td>
                     <td className="px-4 py-3 border-r border-[#E2E8F0] text-right text-black">{p.invoiceValue}</td>

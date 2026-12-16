@@ -44,7 +44,6 @@ import RawMaterialMaster from '../pages/raw-materials/RawMaterialMaster';
 import RawMaterialPurchaseEntry from '../pages/raw-materials/RawMaterialPurchaseEntry';
 import RawMaterialPurchaseList from '../pages/raw-materials/RawMaterialPurchaseList';
 import Production from '../pages/production/Production';
-import PackagingEntry from '../pages/production/PackagingEntry';
 import ManufacturingProducts from '../pages/production/ManufacturingProducts';
 
 // Inventory
@@ -68,6 +67,7 @@ import StockLedgerReport from '../pages/reports/StockLedgerReport';
 import ExpenseReport from '../pages/reports/ExpenseReport';
 import ProfitLossReport from '../pages/reports/ProfitLossReport';
 import RawMaterialPurchaseReport from '../pages/reports/RawMaterialPurchaseReport';
+import RawMaterialStockReport from '../pages/reports/RawMaterialStockReport';
 import ProductionReport from '../pages/reports/ProductionReport';
 import BatchPnlReport from '../pages/reports/BatchPnlReport';
 import ServiceSalesReport from '../pages/reports/ServiceSalesReport';
@@ -157,6 +157,7 @@ const AppRoutes = () => {
         <Route element={<ProtectedRoute requiredPerms="reports_profit_ledger" />}><Route path="/reports/expenses" element={<ExpenseReport />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="reports_stock" />}><Route path="/reports/stock-ledger" element={<StockLedgerReport />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="reports_rm_purchase" />}><Route path="/reports/raw-material-purchase" element={<RawMaterialPurchaseReport />} /></Route>
+        <Route element={<ProtectedRoute requiredPerms={['reports_rm_stock', 'reports_rm_purchase', 'reports_production']} />}><Route path="/reports/raw-material-stock" element={<RawMaterialStockReport />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="reports_production" />}><Route path="/reports/production" element={<ProductionReport />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="reports_batch_pnl" />}><Route path="/reports/batch-pnl" element={<BatchPnlReport />} /></Route>
         <Route element={<ProtectedRoute requiredPerms={['reports_sales', 'reports_product_wise_sales']} />}><Route path="/reports/product-wise-sales" element={<ProductWiseSalesReport />} /></Route>
@@ -174,7 +175,6 @@ const AppRoutes = () => {
         <Route element={<ProtectedRoute requiredPerms="mfg_rm_purchase" />}><Route path="/raw-materials/purchase" element={<RawMaterialPurchaseEntry />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="mfg_rm_purchase" />}><Route path="/raw-materials/purchase-list" element={<RawMaterialPurchaseList />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="mfg_production" />}><Route path="/production" element={<Production />} /></Route>
-        <Route element={<ProtectedRoute requiredPerms={['mfg_packaging', 'mfg_production']} />}><Route path="/production/packaging" element={<PackagingEntry />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="mfg_product_master" />}><Route path="/production/products" element={<ManufacturingProducts />} /></Route>
 
         {/* Settings */}
