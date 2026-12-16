@@ -52,15 +52,15 @@ const CustomerCatalog = () => {
     return store.currencyPosition === 'AFTER' ? `${fixed} ${sym}` : `${sym} ${fixed}`;
   };
 
-  // Only show categories/brands that have at least 1 product
+  // Only show categories/brands that have at least 1 product (avoid duplicate "ALL" category pill)
   const activeCategories = useMemo(() => {
     const usedIds = new Set(products.map((p) => p.categoryId).filter(Boolean));
-    return categories.filter((c) => usedIds.has(c.id));
+    return categories.filter((c) => usedIds.has(c.id) && c.name?.trim().toUpperCase() !== 'ALL');
   }, [categories, products]);
 
   const activeBrands = useMemo(() => {
     const usedIds = new Set(products.map((p) => p.brandId).filter(Boolean));
-    return brands.filter((b) => usedIds.has(b.id));
+    return brands.filter((b) => usedIds.has(b.id) && b.name?.trim().toUpperCase() !== 'ALL');
   }, [brands, products]);
 
   const filteredProducts = useMemo(() => {
@@ -185,58 +185,48 @@ const CustomerCatalog = () => {
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans text-slate-900">
       {/* Sticky E-Commerce Header */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 sm:flex-initial">
             {resolveProductImageUrl(store.logoImage) ? (
               <img
                 src={resolveProductImageUrl(store.logoImage)}
                 alt={store.shopName}
-                className="w-10 h-10 rounded-xl object-contain border border-slate-200 bg-white p-0.5 shrink-0"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-contain border border-slate-200 bg-white p-0.5 shrink-0"
               />
             ) : (
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shrink-0 shadow-sm">
-                <Store size={20} />
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shrink-0 shadow-sm">
+                <Store size={18} />
               </div>
             )}
             <div className="min-w-0">
-              <h1 className="font-black text-base sm:text-lg text-slate-900 truncate leading-tight">
+              <h1 className="font-black text-sm sm:text-lg text-slate-900 truncate leading-tight">
                 {store.shopName || 'Product Catalog'}
               </h1>
-              <div className="flex items-center gap-3 text-[11px] text-slate-500">
+              <div className="flex items-center gap-2.5 text-[11px] text-slate-500">
                 {(store.city || store.shopAddress) && (
-                  <span className="truncate flex items-center gap-1 max-w-[180px] sm:max-w-xs">
-                    <MapPin size={11} className="text-blue-600 shrink-0" />
+                  <span className="truncate flex items-center gap-1 max-w-[140px] sm:max-w-xs">
+                    <MapPin size={10} className="text-blue-600 shrink-0" />
                     {store.city || store.shopAddress}
                   </span>
                 )}
                 {store.phone && (
                   <a href={`tel:${store.phone}`} className="flex items-center gap-1 font-semibold text-blue-600 hover:underline shrink-0">
-                    <Phone size={11} /> {store.phone}
+                    <Phone size={10} /> {store.phone}
                   </a>
                 )}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-1 sm:flex-initial justify-end">
-            <div className="relative flex-1 sm:w-64 md:w-80">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search products..."
-                className="w-full pl-9 pr-3 py-2 bg-slate-100 focus:bg-white border border-slate-200 focus:border-blue-500 rounded-xl text-xs sm:text-sm outline-none transition-all"
-              />
-            </div>
-
+          {/* Cart Button (pinned top-right on mobile) */}
+          <div className="flex items-center gap-2 sm:order-last shrink-0">
             <button
               type="button"
               onClick={() => setIsCartOpen(true)}
-              className="relative bg-[#0F172A] hover:bg-[#1E293B] text-white px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 shadow-sm transition-colors shrink-0"
+              className="relative bg-[#0F172A] hover:bg-[#1E293B] text-white px-3 sm:px-4 py-2 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 shadow-sm transition-colors"
             >
               <ShoppingCart size={16} />
-              <span className="hidden sm:inline">Cart</span>
+              <span>Cart</span>
               {totalCartCount > 0 && (
                 <span className="bg-emerald-500 text-white text-[11px] font-black px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
                   {totalCartCount}
@@ -244,96 +234,131 @@ const CustomerCatalog = () => {
               )}
             </button>
           </div>
+
+          {/* Search Bar (full-width row 2 on mobile, inline on desktop) */}
+          <div className="w-full sm:w-64 md:w-80 sm:ml-auto">
+            <div className="relative">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search products, brands, categories..."
+                className="w-full pl-9 pr-8 py-2 bg-slate-100 focus:bg-white border border-slate-200 focus:border-blue-500 rounded-xl text-xs sm:text-sm outline-none transition-all"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-24">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-6 pb-24">
         {/* Compact Hero Banner */}
-        <div className="bg-gradient-to-r from-[#1E3A8A] via-[#2563EB] to-[#0EA5E9] text-white rounded-2xl p-4 sm:p-6 mb-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div className="inline-flex items-center gap-1.5 bg-white/15 px-2.5 py-0.5 rounded-full text-[11px] font-bold mb-2">
-              <Sparkles size={12} /> Online Product Catalog
+        <div className="bg-gradient-to-r from-[#1E3A8A] via-[#2563EB] to-[#0EA5E9] text-white rounded-2xl p-3.5 sm:p-6 mb-4 shadow-md flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1 bg-white/15 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold mb-1.5">
+              <Sparkles size={11} /> Online Product Catalog
             </div>
-            <h2 className="text-lg sm:text-2xl font-black tracking-tight">
+            <h2 className="text-base sm:text-2xl font-black tracking-tight leading-snug">
               Browse & Order Easily
             </h2>
-            <p className="text-xs sm:text-sm text-blue-100 mt-0.5">
-              Select the products you need and place your order with just your name & phone number.
+            <p className="text-[11px] sm:text-sm text-blue-100 mt-0.5 line-clamp-2">
+              Add items to cart and order in seconds with your name & phone number.
             </p>
           </div>
-          <div className="bg-white/15 backdrop-blur-xs rounded-xl px-4 py-2.5 text-center shrink-0">
-            <div className="text-[11px] uppercase font-bold text-blue-100">Available Products</div>
-            <div className="text-xl sm:text-2xl font-black">{products.length}</div>
+          <div className="bg-white/15 backdrop-blur-xs rounded-xl px-3 sm:px-4 py-2 text-center shrink-0">
+            <div className="text-[10px] sm:text-[11px] uppercase font-bold text-blue-100">Items</div>
+            <div className="text-lg sm:text-2xl font-black leading-tight">{products.length}</div>
           </div>
         </div>
 
-        {/* Category Pills & Filters */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-scrollbar">
-            <button
-              type="button"
-              onClick={() => setSelectedCategory('ALL')}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-all ${
-                selectedCategory === 'ALL'
-                  ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
-                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              All Categories ({products.length})
-            </button>
-            {activeCategories.map((cat) => {
-              const count = products.filter((p) => Number(p.categoryId) === Number(cat.id)).length;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setSelectedCategory(String(cat.id))}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-all ${
-                    selectedCategory === String(cat.id)
-                      ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  {cat.name} ({count})
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {activeBrands.length > 0 && (
-              <select
-                value={selectedBrand}
-                onChange={(e) => setSelectedBrand(e.target.value)}
-                className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 outline-none focus:border-blue-500"
+        {/* Category Pills & Aligned Filter Controls */}
+        <div className="space-y-2.5 mb-4 sm:mb-5">
+          {activeCategories.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-scrollbar">
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('ALL')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-all shrink-0 ${
+                  selectedCategory === 'ALL'
+                    ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
               >
-                <option value="ALL">All Brands</option>
-                {activeBrands.map((b) => (
-                  <option key={b.id} value={String(b.id)}>{b.name}</option>
-                ))}
+                All ({products.length})
+              </button>
+              {activeCategories.map((cat) => {
+                const count = products.filter((p) => Number(p.categoryId) === Number(cat.id)).length;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(String(cat.id))}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-all shrink-0 ${
+                      selectedCategory === String(cat.id)
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {cat.name} ({count})
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="bg-white border border-slate-200 rounded-xl p-2.5 sm:px-3.5 sm:py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs">
+            <div className={`grid gap-2 w-full sm:w-auto sm:flex sm:items-center ${activeBrands.length > 0 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              {activeBrands.length > 0 && (
+                <select
+                  value={selectedBrand}
+                  onChange={(e) => setSelectedBrand(e.target.value)}
+                  className="w-full sm:w-auto h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 outline-none focus:border-blue-500"
+                >
+                  <option value="ALL">All Brands</option>
+                  {activeBrands.map((b) => (
+                    <option key={b.id} value={String(b.id)}>{b.name}</option>
+                  ))}
+                </select>
+              )}
+
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as any)}
+                className="w-full sm:w-auto h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 outline-none focus:border-blue-500"
+              >
+                <option value="name">Sort: Name (A–Z)</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
               </select>
-            )}
+            </div>
 
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
-              className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 outline-none focus:border-blue-500"
-            >
-              <option value="name">Sort: Name (A–Z)</option>
-              <option value="price_asc">Price: Low to High</option>
-              <option value="price_desc">Price: High to Low</option>
-            </select>
-
-            <label className="flex items-center gap-1.5 bg-white border border-slate-200 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={onlyInStock}
-                onChange={(e) => setOnlyInStock(e.target.checked)}
-                className="rounded border-slate-300 text-blue-600"
-              />
-              In Stock Only
-            </label>
+            <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t border-slate-100 sm:border-t-0">
+              <span className="text-[11px] font-bold text-slate-500">
+                Showing {filteredProducts.length} {filteredProducts.length === 1 ? 'product' : 'products'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setOnlyInStock(!onlyInStock)}
+                className={`h-8 px-3 rounded-lg text-xs font-bold border flex items-center gap-1.5 transition-colors ${
+                  onlyInStock
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <span className={`w-2 h-2 rounded-full ${onlyInStock ? 'bg-white' : 'bg-emerald-500'}`} />
+                In Stock Only
+              </button>
+            </div>
           </div>
         </div>
 
