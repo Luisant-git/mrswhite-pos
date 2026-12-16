@@ -3,18 +3,27 @@ import { Outlet, NavLink, Link, useNavigate, useLocation } from 'react-router-do
 import { ChevronDown, LogOut, Settings as SettingsIcon, Zap, ArrowLeft, Menu, X, Shield, Users as UsersIcon } from 'lucide-react';
 import { useSettings } from '../contexts/SettingsContext';
 import api from '../services/api';
+const getNavSizeClass = (compact?: boolean, isCrowded?: boolean) => {
+  if (isCrowded) {
+    return compact
+      ? 'gap-1 px-[clamp(4px,0.45vw,9px)] text-[clamp(10.5px,0.78vw,12.5px)]'
+      : 'gap-[clamp(3px,0.35vw,6px)] px-[clamp(5px,0.55vw,11px)] text-[clamp(11px,0.82vw,13.5px)]';
+  }
+  return compact
+    ? 'gap-1.5 px-2.5 lg:px-3 xl:px-4 text-[13px] lg:text-sm'
+    : 'gap-2 px-3 lg:px-4 xl:px-5 text-[14px] lg:text-[15px]';
+};
+
 const NavItem = ({ title, icon, to, onClick, compact, isCrowded }: { title: string, icon: string, to: string, onClick?: () => void, compact?: boolean, isCrowded?: boolean }) => {
-  const sizeClass = isCrowded
-    ? (compact ? 'gap-1 lg:gap-1.5 px-1.5 lg:px-2 xl:px-2.5 text-[12px] lg:text-[12.5px] xl:text-[13px]' : 'gap-1.5 lg:gap-2 px-2 lg:px-2.5 xl:px-3 text-[12.5px] lg:text-[13px] xl:text-[14px]')
-    : (compact ? 'gap-1.5 px-2.5 lg:px-3 xl:px-4 text-[13px] lg:text-sm' : 'gap-2 px-3 lg:px-4 xl:px-5 text-[14px] lg:text-[15px]');
+  const sizeClass = getNavSizeClass(compact, isCrowded);
 
   return (
     <NavLink
       to={to}
       onClick={onClick}
-      className={({ isActive }) => `flex items-center ${sizeClass} py-3 font-bold transition-colors ${isActive ? 'bg-[#1E3A8A] text-white border-b-2 lg:border-white' : 'text-[#E0E7FF] hover:bg-[#1E40AF] hover:text-white border-b-2 lg:border-transparent'}`}
+      className={({ isActive }) => `flex items-center shrink-0 ${sizeClass} py-3 font-bold transition-colors ${isActive ? 'bg-[#1E3A8A] text-white border-b-2 lg:border-white' : 'text-[#E0E7FF] hover:bg-[#1E40AF] hover:text-white border-b-2 lg:border-transparent'}`}
     >
-      <i className={`fa ${icon}`}></i>
+      <i className={`fa ${icon} shrink-0`}></i>
       <span className="whitespace-nowrap">{title}</span>
     </NavLink>
   );
@@ -39,18 +48,16 @@ const NavDropdown = ({
   isCrowded?: boolean,
   widthClass?: string
 }) => {
-  const sizeClass = isCrowded
-    ? (compact ? 'gap-1 lg:gap-1.5 px-1.5 lg:px-2 xl:px-2.5 text-[12px] lg:text-[12.5px] xl:text-[13px]' : 'gap-1.5 lg:gap-2 px-2 lg:px-2.5 xl:px-3 text-[12.5px] lg:text-[13px] xl:text-[14px]')
-    : (compact ? 'gap-1.5 px-2.5 lg:px-3 xl:px-4 text-[13px] lg:text-sm' : 'gap-2 px-3 lg:px-4 xl:px-5 text-[14px] lg:text-[15px]');
+  const sizeClass = getNavSizeClass(compact, isCrowded);
 
   const dropdownWidth = widthClass || 'w-max min-w-[280px]';
 
   return (
-    <div className="relative group h-full flex items-center">
+    <div className="relative group h-full flex items-center shrink-0">
       <button className={`flex items-center ${sizeClass} py-3 h-full font-bold transition-colors ${isActive ? 'bg-[#1E3A8A] text-white border-b-2 border-white' : 'text-[#E0E7FF] hover:bg-[#1E40AF] hover:text-white border-b-2 border-transparent'}`}>
-        <i className={`fa ${icon}`}></i>
+        <i className={`fa ${icon} shrink-0`}></i>
         <span className="whitespace-nowrap">{title}</span>
-        <ChevronDown size={14} className="ml-0.5 opacity-70" />
+        <ChevronDown size={isCrowded ? 12 : 14} className="opacity-70 shrink-0 hidden xl:inline-block" />
       </button>
       <div className={`absolute ${rightAligned ? 'right-0' : 'left-0'} top-full mt-0 ${dropdownWidth} max-w-[calc(100vw-24px)] bg-white border border-gray-200 shadow-2xl rounded-b-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 transform origin-top group-hover:scale-100 scale-95 max-h-[calc(100vh-65px)] overflow-y-auto custom-scrollbar`}>
         <div className="py-2">
@@ -348,7 +355,7 @@ const MainLayout = () => {
         <header className="bg-gradient-to-r from-[#1E40AF] to-[#2563EB] text-white shadow-lg z-30 print:hidden flex-shrink-0 border-b border-blue-800">
           <div className="flex items-center justify-between px-3 sm:px-4 h-[60px]">
             {/* Logo & Main Nav */}
-            <div className="flex items-center h-full">
+            <div className="flex items-center h-full min-w-0 flex-1">
               <button
                 className="lg:hidden p-2 mr-2 hover:bg-white/10 rounded-lg transition-colors"
                 onClick={() => setIsMobileMenuOpen(true)}
@@ -356,12 +363,12 @@ const MainLayout = () => {
                 <Menu size={24} />
               </button>
 
-              <Link to="/dashboard" className={`items-center gap-2 sm:gap-3 mr-2 sm:mr-6 group ${showBackButton ? 'hidden sm:flex' : 'flex'} ${desktopLayout === 'sidebar' ? 'lg:hidden' : ''}`}>
-                <div className="w-8 h-8 sm:w-10 sm:h-10 bg-white rounded-xl flex items-center justify-center shadow-md group-hover:shadow-lg transition-all transform group-hover:-translate-y-0.5 shrink-0">
-                  <span className="text-[#2563EB] font-bold text-sm sm:text-lg tracking-tighter">P<span className="text-amber-500">O</span>S</span>
+              <Link to="/dashboard" className={`items-center gap-2 sm:gap-2.5 mr-2 ${isCrowded ? 'xl:mr-3' : 'sm:mr-6'} group shrink-0 ${showBackButton ? 'hidden sm:flex' : 'flex'} ${desktopLayout === 'sidebar' ? 'lg:hidden' : ''}`}>
+                <div className="w-8 h-8 sm:w-9 sm:h-9 bg-white rounded-xl flex items-center justify-center shadow-md group-hover:shadow-lg transition-all transform group-hover:-translate-y-0.5 shrink-0">
+                  <span className="text-[#2563EB] font-bold text-sm sm:text-base tracking-tighter">P<span className="text-amber-500">O</span>S</span>
                 </div>
-                <div className="hidden sm:block">
-                  <span className="text-base sm:text-lg font-bold tracking-wider whitespace-nowrap leading-tight">SUITE 360</span>
+                <div className={isCrowded ? 'hidden 2xl:block' : 'hidden sm:block'}>
+                  <span className="text-base xl:text-lg font-bold tracking-wider whitespace-nowrap leading-tight">SUITE 360</span>
                 </div>
               </Link>
 
