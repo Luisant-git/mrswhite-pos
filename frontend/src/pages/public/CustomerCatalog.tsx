@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
   ShoppingCart, Search, Plus, Minus, Trash2, X, CheckCircle2, Package,
-  Phone, MapPin, Store, ArrowRight, Sparkles, Tag, UserCheck, LogOut, AlertCircle
+  Phone, MapPin, Store, ArrowRight, Sparkles, Tag, UserCheck, AlertCircle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { resolveProductImageUrl } from '../../components/ProductImageUpload';
@@ -15,11 +15,6 @@ const publicApi = axios.create({
 });
 
 const STORAGE_PHONE_KEY = 'catalogCustomerPhone';
-
-interface CartItem {
-  product: any;
-  quantity: number;
-}
 
 const CustomerCatalog = () => {
   const queryClient = useQueryClient();
@@ -40,12 +35,14 @@ const CustomerCatalog = () => {
   const [sortBy, setSortBy] = useState<'name' | 'price_asc' | 'price_desc'>('name');
   const [onlyInStock, setOnlyInStock] = useState(false);
 
-  const [cart, setCart] = useState<Record<number, CartItem>>({});
+  // Store productId -> quantity so customer-wise prices update dynamically on phone verification
+  const [cartQtyMap, setCartQtyMap] = useState<Record<number, number>>({});
+  const [qtyDrafts, setQtyDrafts] = useState<Record<number, string>>({});
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [previewProduct, setPreviewProduct] = useState<any>(null);
+  const [previewQty, setPreviewQty] = useState<string>('1');
   const [confirmedOrder, setConfirmedOrder] = useState<any>(null);
 
-  // Store-only query first, or full customer-priced catalog when verifiedPhone is present
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['publicCatalog', verifiedPhone],
     queryFn: async () => {
@@ -60,7 +57,7 @@ const CustomerCatalog = () => {
           setVerifiedPhone('');
           setVerifyError(
             err?.response?.data?.message ||
-              'Phone number is not registered in Customer Master.',
+              'Phone number not found in Customer Master.',
           );
           const fallback = await publicApi.get('/public/catalog');
           return fallback.data;
@@ -85,6 +82,12 @@ const CustomerCatalog = () => {
   const categories: any[] = data?.categories || [];
   const brands: any[] = data?.brands || [];
 
+  const productById = useMemo(() => {
+    const map = new Map<number, any>();
+    for (const p of products) map.set(p.id, p);
+    return map;
+  }, [products]);
+
   const formatMoney = (amount: number | string) => {
     const num = Number(amount) || 0;
     const sym = store.currencySymbol || '₹';
@@ -92,13 +95,12 @@ const CustomerCatalog = () => {
     return store.currencyPosition === 'AFTER' ? `${fixed} ${sym}` : `${sym} ${fixed}`;
   };
 
-  const handleVerifyPhone = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = phoneInput.trim();
+  const verifyPhoneNumber = async (rawPhone: string, silentSuccess = false): Promise<string | null> => {
+    const trimmed = rawPhone.trim();
     const digits = trimmed.replace(/\D/g, '');
     if (digits.length < 7) {
       setVerifyError('Please enter a valid registered phone number.');
-      return;
+      return null;
     }
 
     setVerifyError('');
@@ -107,15 +109,20 @@ const CustomerCatalog = () => {
       const res = await publicApi.get('/public/catalog/verify-customer', {
         params: { phone: trimmed },
       });
-      localStorage.setItem(STORAGE_PHONE_KEY, res.data.phone || trimmed);
-      setVerifiedPhone(res.data.phone || trimmed);
-      setCart({});
-      toast.success(`Welcome, ${res.data.name}!`);
+      const resolvedPhone = res.data.phone || trimmed;
+      localStorage.setItem(STORAGE_PHONE_KEY, resolvedPhone);
+      setVerifiedPhone(resolvedPhone);
+      setPhoneInput(resolvedPhone);
+      if (!silentSuccess) {
+        toast.success(`Customer verified: ${res.data.name}`);
+      }
+      return resolvedPhone;
     } catch (err: any) {
       setVerifyError(
         err?.response?.data?.message ||
           'Phone number not found in Customer Master. Please contact the store.',
       );
+      return null;
     } finally {
       setIsVerifying(false);
     }
@@ -126,8 +133,6 @@ const CustomerCatalog = () => {
     setVerifiedPhone('');
     setPhoneInput('');
     setVerifyError('');
-    setCart({});
-    setIsCartOpen(false);
   };
 
   const activeCategories = useMemo(() => {
@@ -164,61 +169,83 @@ const CustomerCatalog = () => {
     });
   }, [products, selectedCategory, selectedBrand, onlyInStock, searchTerm, sortBy]);
 
-  const cartItems = Object.values(cart);
+  const cartItems = useMemo(() => {
+    return Object.entries(cartQtyMap)
+      .map(([pidStr, qty]) => {
+        const product = productById.get(Number(pidStr));
+        if (!product || qty <= 0) return null;
+        return { product, quantity: qty };
+      })
+      .filter(Boolean) as { product: any; quantity: number }[];
+  }, [cartQtyMap, productById]);
+
   const totalCartCount = cartItems.reduce((s, it) => s + it.quantity, 0);
   const totalCartAmount = cartItems.reduce(
     (s, it) => s + it.quantity * Number(it.product.sellingRate || 0),
     0,
   );
 
-  const addToCart = (product: any) => {
+  const setProductQuantity = (product: any, targetQty: number) => {
     const stock = Number(product.currentStock || 0);
     if (stock <= 0) {
       toast.error('This product is currently out of stock.');
       return;
     }
-    setCart((prev) => {
-      const existing = prev[product.id];
-      const nextQty = (existing?.quantity || 0) + 1;
-      if (nextQty > stock) {
-        toast.error(`Only ${stock} ${product.unit?.shortCode || ''} available.`);
-        return prev;
-      }
-      return { ...prev, [product.id]: { product, quantity: nextQty } };
-    });
-  };
-
-  const updateCartQty = (productId: number, delta: number) => {
-    setCart((prev) => {
-      const existing = prev[productId];
-      if (!existing) return prev;
-      const stock = Number(existing.product.currentStock || 0);
-      const nextQty = existing.quantity + delta;
-      if (nextQty <= 0) {
+    const cleanQty = Math.floor(Number(targetQty) || 0);
+    if (cleanQty <= 0) {
+      setCartQtyMap((prev) => {
         const copy = { ...prev };
-        delete copy[productId];
+        delete copy[product.id];
         return copy;
-      }
-      if (nextQty > stock) {
-        toast.error(`Maximum available stock is ${stock}.`);
-        return prev;
-      }
-      return { ...prev, [productId]: { ...existing, quantity: nextQty } };
-    });
+      });
+      setQtyDrafts((prev) => {
+        const copy = { ...prev };
+        delete copy[product.id];
+        return copy;
+      });
+      return;
+    }
+    if (cleanQty > stock) {
+      toast.error(`Only ${stock} ${product.unit?.shortCode || ''} available.`);
+      setCartQtyMap((prev) => ({ ...prev, [product.id]: stock }));
+      setQtyDrafts((prev) => ({ ...prev, [product.id]: String(stock) }));
+      return;
+    }
+    setCartQtyMap((prev) => ({ ...prev, [product.id]: cleanQty }));
+    setQtyDrafts((prev) => ({ ...prev, [product.id]: String(cleanQty) }));
   };
 
-  const removeFromCart = (productId: number) => {
-    setCart((prev) => {
-      const copy = { ...prev };
-      delete copy[productId];
-      return copy;
-    });
+  const handleManualQtyChange = (product: any, rawVal: string) => {
+    setQtyDrafts((prev) => ({ ...prev, [product.id]: rawVal }));
+    if (rawVal === '') return;
+    const parsed = parseInt(rawVal, 10);
+    if (!isNaN(parsed) && parsed > 0) {
+      const stock = Number(product.currentStock || 0);
+      if (parsed > stock) {
+        toast.error(`Maximum available stock is ${stock}.`);
+        setCartQtyMap((prev) => ({ ...prev, [product.id]: stock }));
+        setQtyDrafts((prev) => ({ ...prev, [product.id]: String(stock) }));
+      } else {
+        setCartQtyMap((prev) => ({ ...prev, [product.id]: parsed }));
+      }
+    }
+  };
+
+  const handleManualQtyBlur = (product: any) => {
+    const draft = qtyDrafts[product.id];
+    if (draft === undefined) return;
+    const parsed = parseInt(draft, 10);
+    if (isNaN(parsed) || parsed <= 0) {
+      setProductQuantity(product, 0);
+    } else {
+      setProductQuantity(product, parsed);
+    }
   };
 
   const placeOrderMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (phoneToOrder: string) => {
       const payload = {
-        customerPhone: customer?.phone || verifiedPhone,
+        customerPhone: phoneToOrder,
         items: cartItems.map((it) => ({
           productId: it.product.id,
           quantity: it.quantity,
@@ -229,7 +256,8 @@ const CustomerCatalog = () => {
     },
     onSuccess: (order) => {
       setConfirmedOrder(order);
-      setCart({});
+      setCartQtyMap({});
+      setQtyDrafts({});
       setIsCartOpen(false);
       queryClient.invalidateQueries({ queryKey: ['publicCatalog', verifiedPhone] });
       toast.success(`Order ${order.orderNo} placed successfully!`);
@@ -239,93 +267,21 @@ const CustomerCatalog = () => {
     },
   });
 
-  // Phone verification gate when customer is not yet verified in Customer Master
-  if (!isLoading && !customer) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-100 via-blue-50 to-emerald-50 flex items-center justify-center p-4 font-sans">
-        <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
-          <div className="bg-gradient-to-r from-[#1E3A8A] to-[#2563EB] text-white p-6 text-center space-y-2">
-            {resolveProductImageUrl(store.logoImage) ? (
-              <img
-                src={resolveProductImageUrl(store.logoImage)}
-                alt={store.shopName}
-                className="w-16 h-16 mx-auto rounded-2xl object-contain bg-white p-1.5 shadow-md"
-              />
-            ) : (
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-white/15 flex items-center justify-center">
-                <Store size={28} />
-              </div>
-            )}
-            <h1 className="text-xl font-black tracking-tight">{store.shopName || 'Customer Catalog'}</h1>
-            {(store.city || store.shopAddress) && (
-              <p className="text-xs text-blue-100 flex items-center justify-center gap-1">
-                <MapPin size={12} /> {store.city || store.shopAddress}
-              </p>
-            )}
-          </div>
+  const handlePlaceOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (cartItems.length === 0) {
+      toast.error('Your cart is empty.');
+      return;
+    }
 
-          <form onSubmit={handleVerifyPhone} className="p-6 space-y-4">
-            <div className="text-center">
-              <h2 className="text-base font-black text-slate-900">Enter Your Mobile Number</h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Verify your registered phone number to view products and your customer pricing.
-              </p>
-            </div>
-
-            {verifyError && (
-              <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-xs text-red-700 flex items-start gap-2">
-                <AlertCircle size={16} className="shrink-0 mt-0.5 text-red-600" />
-                <div>
-                  <p className="font-bold">{verifyError}</p>
-                  {store.phone && (
-                    <a href={`tel:${store.phone}`} className="inline-flex items-center gap-1 text-red-800 underline font-bold mt-1">
-                      <Phone size={11} /> Call Store: {store.phone}
-                    </a>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">Registered Phone Number *</label>
-              <div className="relative">
-                <Phone size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="tel"
-                  required
-                  autoFocus
-                  value={phoneInput}
-                  onChange={(e) => {
-                    setPhoneInput(e.target.value);
-                    if (verifyError) setVerifyError('');
-                  }}
-                  placeholder="Enter 10-digit mobile number"
-                  className="w-full pl-10 pr-4 py-3 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={isVerifying}
-              className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-colors disabled:opacity-50"
-            >
-              {isVerifying ? 'Checking...' : 'Continue to Catalog'} <ArrowRight size={16} />
-            </button>
-
-            {store.phone && (
-              <p className="text-center text-[11px] text-slate-500 pt-1">
-                Need help? Contact{' '}
-                <a href={`tel:${store.phone}`} className="font-bold text-blue-600 hover:underline">
-                  {store.phone}
-                </a>
-              </p>
-            )}
-          </form>
-        </div>
-      </div>
-    );
-  }
+    let phoneForOrder = customer?.phone || verifiedPhone;
+    if (!customer) {
+      const resolved = await verifyPhoneNumber(phoneInput, true);
+      if (!resolved) return;
+      phoneForOrder = resolved;
+    }
+    placeOrderMutation.mutate(phoneForOrder);
+  };
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans text-slate-900">
@@ -348,26 +304,31 @@ const CustomerCatalog = () => {
               <h1 className="font-black text-sm sm:text-lg text-slate-900 truncate leading-tight">
                 {store.shopName || 'Product Catalog'}
               </h1>
-              <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                {customer && (
-                  <span className="truncate flex items-center gap-1 font-bold text-emerald-700 max-w-[170px] sm:max-w-xs">
+              <div className="flex items-center gap-2.5 text-[11px] text-slate-500">
+                {customer ? (
+                  <span className="truncate flex items-center gap-1 font-bold text-emerald-700 max-w-[180px] sm:max-w-xs">
                     <UserCheck size={11} className="shrink-0" /> {customer.name} ({customer.phone})
                   </span>
+                ) : (
+                  <>
+                    {(store.city || store.shopAddress) && (
+                      <span className="truncate flex items-center gap-1 max-w-[140px] sm:max-w-xs">
+                        <MapPin size={10} className="text-blue-600 shrink-0" />
+                        {store.city || store.shopAddress}
+                      </span>
+                    )}
+                    {store.phone && (
+                      <a href={`tel:${store.phone}`} className="flex items-center gap-1 font-semibold text-blue-600 hover:underline shrink-0">
+                        <Phone size={10} /> {store.phone}
+                      </a>
+                    )}
+                  </>
                 )}
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-2 sm:order-last shrink-0">
-            <button
-              type="button"
-              onClick={handleSwitchCustomer}
-              title="Switch Customer Phone"
-              className="px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center gap-1"
-            >
-              <LogOut size={14} />
-              <span className="hidden md:inline">Switch</span>
-            </button>
             <button
               type="button"
               onClick={() => setIsCartOpen(true)}
@@ -409,17 +370,19 @@ const CustomerCatalog = () => {
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-6 pb-24">
-        {/* Customer Banner */}
+        {/* Compact Hero Banner */}
         <div className="bg-gradient-to-r from-[#1E3A8A] via-[#2563EB] to-[#0EA5E9] text-white rounded-2xl p-3.5 sm:p-6 mb-4 shadow-md flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1 bg-white/15 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold mb-1.5">
-              <Sparkles size={11} /> Welcome, {customer?.name}
+              <Sparkles size={11} /> {customer ? `Welcome, ${customer.name}` : 'Online Product Catalog'}
             </div>
             <h2 className="text-base sm:text-2xl font-black tracking-tight leading-snug">
-              Product Catalog
+              Browse & Order Easily
             </h2>
             <p className="text-[11px] sm:text-sm text-blue-100 mt-0.5 line-clamp-2">
-              Showing rates configured for your account ({customer?.phone}). Add items and order in 1 click.
+              {customer
+                ? `Showing rates for ${customer.name} (${customer.phone}).`
+                : 'Add items to cart and verify your registered phone number at checkout.'}
             </p>
           </div>
           <div className="bg-white/15 backdrop-blur-xs rounded-xl px-3 sm:px-4 py-2 text-center shrink-0">
@@ -543,7 +506,7 @@ const CustomerCatalog = () => {
             {filteredProducts.map((product) => {
               const imgUrl = resolveProductImageUrl(product.imageUrl);
               const stock = Number(product.currentStock || 0);
-              const inCart = cart[product.id]?.quantity || 0;
+              const inCart = cartQtyMap[product.id] || 0;
               const sellingRate = Number(product.sellingRate || 0);
               const mrp = Number(product.mrp || 0);
               const hasDiscount = mrp > sellingRate && mrp > 0;
@@ -555,7 +518,10 @@ const CustomerCatalog = () => {
                   className="bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md hover:border-blue-300 transition-all overflow-hidden flex flex-col"
                 >
                   <div
-                    onClick={() => setPreviewProduct(product)}
+                    onClick={() => {
+                      setPreviewProduct(product);
+                      setPreviewQty(String(inCart > 0 ? inCart : 1));
+                    }}
                     className="relative h-36 sm:h-48 bg-slate-50 flex items-center justify-center p-3 cursor-pointer group overflow-hidden border-b border-slate-100"
                   >
                     {imgUrl ? (
@@ -606,7 +572,10 @@ const CustomerCatalog = () => {
                         )}
                       </div>
                       <h3
-                        onClick={() => setPreviewProduct(product)}
+                        onClick={() => {
+                          setPreviewProduct(product);
+                          setPreviewQty(String(inCart > 0 ? inCart : 1));
+                        }}
                         className="font-bold text-xs sm:text-sm text-slate-900 line-clamp-2 cursor-pointer hover:text-blue-700"
                         title={product.name}
                       >
@@ -632,20 +601,29 @@ const CustomerCatalog = () => {
                       </div>
 
                       {inCart > 0 ? (
-                        <div className="flex items-center justify-between bg-emerald-50 border border-emerald-300 rounded-xl p-1">
+                        <div className="flex items-center justify-between gap-1 bg-emerald-50 border border-emerald-300 rounded-xl p-1">
                           <button
                             type="button"
-                            onClick={() => updateCartQty(product.id, -1)}
-                            className="w-8 h-8 rounded-lg bg-white text-emerald-700 hover:bg-emerald-600 hover:text-white flex items-center justify-center shadow-xs transition-colors"
+                            onClick={() => setProductQuantity(product, inCart - 1)}
+                            className="w-8 h-8 rounded-lg bg-white text-emerald-700 hover:bg-emerald-600 hover:text-white flex items-center justify-center shadow-xs transition-colors shrink-0"
                           >
                             <Minus size={14} />
                           </button>
-                          <span className="font-black text-sm text-emerald-900">{inCart}</span>
+                          <input
+                            type="number"
+                            min="1"
+                            max={stock}
+                            value={qtyDrafts[product.id] ?? String(inCart)}
+                            onChange={(e) => handleManualQtyChange(product, e.target.value)}
+                            onBlur={() => handleManualQtyBlur(product)}
+                            onFocus={(e) => e.target.select()}
+                            className="w-full min-w-[36px] text-center font-black text-sm text-emerald-900 bg-white border border-emerald-200 rounded-lg py-1 outline-none focus:border-emerald-500"
+                          />
                           <button
                             type="button"
-                            onClick={() => updateCartQty(product.id, 1)}
+                            onClick={() => setProductQuantity(product, inCart + 1)}
                             disabled={inCart >= stock}
-                            className="w-8 h-8 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 flex items-center justify-center shadow-xs transition-colors"
+                            className="w-8 h-8 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 flex items-center justify-center shadow-xs transition-colors shrink-0"
                           >
                             <Plus size={14} />
                           </button>
@@ -654,7 +632,7 @@ const CustomerCatalog = () => {
                         <button
                           type="button"
                           disabled={stock <= 0}
-                          onClick={() => addToCart(product)}
+                          onClick={() => setProductQuantity(product, 1)}
                           className={`w-full py-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors ${
                             stock <= 0
                               ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
@@ -695,7 +673,7 @@ const CustomerCatalog = () => {
         </div>
       )}
 
-      {/* Product Preview Modal */}
+      {/* Product Preview Modal with Editable Qty */}
       {previewProduct && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
@@ -760,11 +738,55 @@ const CustomerCatalog = () => {
                     : 'Out of Stock'}
                 </span>
               </div>
+
+              {Number(previewProduct.currentStock) > 0 && (
+                <div className="flex items-center gap-2 pt-1">
+                  <span className="text-xs font-bold text-slate-600">Quantity:</span>
+                  <div className="flex items-center gap-1.5 bg-slate-100 rounded-xl p-1 flex-1 max-w-[160px]">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewQty((q) => String(Math.max(1, (parseInt(q || '1', 10) || 1) - 1)))
+                      }
+                      className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center font-bold"
+                    >
+                      <Minus size={14} />
+                    </button>
+                    <input
+                      type="number"
+                      min="1"
+                      max={Number(previewProduct.currentStock)}
+                      value={previewQty}
+                      onChange={(e) => setPreviewQty(e.target.value)}
+                      onFocus={(e) => e.target.select()}
+                      className="w-full text-center font-black text-sm bg-white border border-slate-200 rounded-lg py-1 outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewQty((q) =>
+                          String(
+                            Math.min(
+                              Number(previewProduct.currentStock),
+                              (parseInt(q || '1', 10) || 1) + 1,
+                            ),
+                          ),
+                        )
+                      }
+                      className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center font-bold"
+                    >
+                      <Plus size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <button
                 type="button"
                 disabled={Number(previewProduct.currentStock) <= 0}
                 onClick={() => {
-                  addToCart(previewProduct);
+                  const qtyNum = Math.max(1, parseInt(previewQty || '1', 10) || 1);
+                  setProductQuantity(previewProduct, qtyNum);
                   setPreviewProduct(null);
                   setIsCartOpen(true);
                 }}
@@ -778,7 +800,7 @@ const CustomerCatalog = () => {
         </div>
       )}
 
-      {/* Cart & 1-Click Order Drawer (No Name/Phone Inputs — Auto-Linked to Customer Master) */}
+      {/* Cart & Registered-Phone Checkout Drawer */}
       {isCartOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex justify-end"
@@ -815,6 +837,7 @@ const CustomerCatalog = () => {
               ) : (
                 cartItems.map(({ product, quantity }) => {
                   const imgUrl = resolveProductImageUrl(product.imageUrl);
+                  const stock = Number(product.currentStock || 0);
                   return (
                     <div
                       key={product.id}
@@ -828,25 +851,41 @@ const CustomerCatalog = () => {
                         )}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="font-bold text-xs sm:text-sm text-slate-900 truncate">{product.name}</p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="font-bold text-xs sm:text-sm text-slate-900 truncate">{product.name}</p>
+                          {product.isCustomerRate && (
+                            <span className="text-[9px] font-black bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded shrink-0">
+                              Your Rate
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-slate-500">
                           {formatMoney(product.sellingRate)} × {quantity} ={' '}
                           <b className="text-slate-900">{formatMoney(Number(product.sellingRate) * quantity)}</b>
                         </p>
-                        <div className="flex items-center gap-2 mt-2">
+                        <div className="flex items-center gap-1.5 mt-2">
                           <button
                             type="button"
-                            onClick={() => updateCartQty(product.id, -1)}
-                            className="w-7 h-7 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-200 flex items-center justify-center"
+                            onClick={() => setProductQuantity(product, quantity - 1)}
+                            className="w-7 h-7 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-200 flex items-center justify-center shrink-0"
                           >
                             <Minus size={12} />
                           </button>
-                          <span className="font-black text-xs w-6 text-center">{quantity}</span>
+                          <input
+                            type="number"
+                            min="1"
+                            max={stock}
+                            value={qtyDrafts[product.id] ?? String(quantity)}
+                            onChange={(e) => handleManualQtyChange(product, e.target.value)}
+                            onBlur={() => handleManualQtyBlur(product)}
+                            onFocus={(e) => e.target.select()}
+                            className="w-14 text-center font-black text-xs border border-slate-300 rounded-lg py-1 outline-none focus:border-blue-500 bg-white"
+                          />
                           <button
                             type="button"
-                            onClick={() => updateCartQty(product.id, 1)}
-                            disabled={quantity >= Number(product.currentStock || 0)}
-                            className="w-7 h-7 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-200 disabled:opacity-40 flex items-center justify-center"
+                            onClick={() => setProductQuantity(product, quantity + 1)}
+                            disabled={quantity >= stock}
+                            className="w-7 h-7 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-200 disabled:opacity-40 flex items-center justify-center shrink-0"
                           >
                             <Plus size={12} />
                           </button>
@@ -854,8 +893,8 @@ const CustomerCatalog = () => {
                       </div>
                       <button
                         type="button"
-                        onClick={() => removeFromCart(product.id)}
-                        className="text-red-500 hover:bg-red-50 p-1.5 rounded-lg"
+                        onClick={() => setProductQuantity(product, 0)}
+                        className="text-red-500 hover:bg-red-50 p-1.5 rounded-lg shrink-0"
                       >
                         <Trash2 size={15} />
                       </button>
@@ -865,25 +904,71 @@ const CustomerCatalog = () => {
               )}
             </div>
 
-            {cartItems.length > 0 && customer && (
-              <div className="p-4 border-t border-slate-200 bg-white space-y-3 shrink-0">
-                <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-black text-blue-900 uppercase text-[10px] tracking-wide flex items-center gap-1">
-                      <UserCheck size={12} /> Customer Account
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleSwitchCustomer}
-                      className="text-[11px] font-bold text-blue-700 hover:underline"
-                    >
-                      Change
-                    </button>
+            {cartItems.length > 0 && (
+              <form onSubmit={handlePlaceOrder} className="p-4 border-t border-slate-200 bg-white space-y-3 shrink-0">
+                {customer ? (
+                  <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 text-xs space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-black text-blue-900 uppercase text-[10px] tracking-wide flex items-center gap-1">
+                        <UserCheck size={12} /> Customer Details (From Master)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleSwitchCustomer}
+                        className="text-[11px] font-bold text-blue-700 hover:underline"
+                      >
+                        Change Phone
+                      </button>
+                    </div>
+                    <p className="font-bold text-slate-900 text-sm">{customer.name}</p>
+                    <p className="text-slate-600 font-semibold">{customer.phone}</p>
+                    {customer.address && <p className="text-slate-500">{customer.address}</p>}
                   </div>
-                  <p className="font-bold text-slate-900 text-sm">{customer.name}</p>
-                  <p className="text-slate-600 font-semibold">{customer.phone}</p>
-                  {customer.address && <p className="text-slate-500">{customer.address}</p>}
-                </div>
+                ) : (
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-slate-700">
+                      Registered Phone Number *
+                    </label>
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <Phone size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="tel"
+                          required
+                          value={phoneInput}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setPhoneInput(val);
+                            if (verifyError) setVerifyError('');
+                          }}
+                          placeholder="Enter your mobile number"
+                          className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold outline-none focus:border-blue-500"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isVerifying}
+                        onClick={() => verifyPhoneNumber(phoneInput)}
+                        className="px-3.5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shrink-0 disabled:opacity-50"
+                      >
+                        {isVerifying ? '...' : 'Get Details'}
+                      </button>
+                    </div>
+                    {verifyError && (
+                      <div className="bg-red-50 border border-red-200 rounded-xl p-2.5 text-xs text-red-700 flex items-start gap-2">
+                        <AlertCircle size={14} className="shrink-0 mt-0.5 text-red-600" />
+                        <div>
+                          <p className="font-bold">{verifyError}</p>
+                          {store.phone && (
+                            <a href={`tel:${store.phone}`} className="inline-flex items-center gap-1 underline font-bold mt-0.5">
+                              <Phone size={10} /> Call Store: {store.phone}
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="flex justify-between items-center text-sm font-black text-slate-900 pt-1">
                   <span>Order Total</span>
@@ -891,15 +976,14 @@ const CustomerCatalog = () => {
                 </div>
 
                 <button
-                  type="button"
-                  disabled={placeOrderMutation.isPending}
-                  onClick={() => placeOrderMutation.mutate()}
+                  type="submit"
+                  disabled={placeOrderMutation.isPending || isVerifying}
                   className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   <CheckCircle2 size={18} />
                   {placeOrderMutation.isPending ? 'Placing Order...' : 'Place Order'}
                 </button>
-              </div>
+              </form>
             )}
           </div>
         </div>

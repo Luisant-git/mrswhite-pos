@@ -41,6 +41,17 @@ export class PublicCatalogService {
 
   async verifyCustomer(phone: string) {
     const customer = await this.findCustomerByPhone(this.prisma, phone);
+    const settings = await this.prisma.settings.findFirst({
+      select: { enableCustomerWiseRate: true },
+    });
+    const customRates: Record<number, number> = {};
+    if (settings?.enableCustomerWiseRate && Array.isArray(customer.productRates)) {
+      for (const cr of customer.productRates) {
+        if (Number(cr.rate) > 0) {
+          customRates[Number(cr.productId)] = Number(cr.rate);
+        }
+      }
+    }
     return {
       id: customer.id,
       name: customer.name,
@@ -48,6 +59,7 @@ export class PublicCatalogService {
       address: customer.address,
       state: customer.state,
       gstNumber: customer.gstNumber,
+      customRates,
     };
   }
 
@@ -74,23 +86,15 @@ export class PublicCatalogService {
       enableCustomerWiseRate: false,
     };
 
-    // Only load products once a registered Customer Master phone is verified
-    if (!phone || !phone.trim()) {
-      return {
-        store,
-        customer: null,
-        categories: [],
-        brands: [],
-        products: [],
-      };
-    }
-
-    const customer = await this.findCustomerByPhone(this.prisma, phone);
+    let customer: any = null;
     const rateMap = new Map<number, number>();
-    if (store.enableCustomerWiseRate && Array.isArray(customer.productRates)) {
-      for (const cr of customer.productRates) {
-        if (Number(cr.rate) > 0) {
-          rateMap.set(Number(cr.productId), Number(cr.rate));
+    if (phone && phone.trim()) {
+      customer = await this.findCustomerByPhone(this.prisma, phone);
+      if (store.enableCustomerWiseRate && Array.isArray(customer.productRates)) {
+        for (const cr of customer.productRates) {
+          if (Number(cr.rate) > 0) {
+            rateMap.set(Number(cr.productId), Number(cr.rate));
+          }
         }
       }
     }
@@ -127,14 +131,16 @@ export class PublicCatalogService {
 
     return {
       store,
-      customer: {
-        id: customer.id,
-        name: customer.name,
-        phone: customer.phone,
-        address: customer.address,
-        state: customer.state,
-        gstNumber: customer.gstNumber,
-      },
+      customer: customer
+        ? {
+            id: customer.id,
+            name: customer.name,
+            phone: customer.phone,
+            address: customer.address,
+            state: customer.state,
+            gstNumber: customer.gstNumber,
+          }
+        : null,
       categories,
       brands,
       products: products.map((p) => {
