@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { TransactionType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePublicOrderDto } from './dto/create-public-order.dto';
@@ -7,21 +7,95 @@ import { CreatePublicOrderDto } from './dto/create-public-order.dto';
 export class PublicCatalogService {
   constructor(private prisma: PrismaService) {}
 
-  async getCatalog() {
-    const [settings, categories, brands, products] = await Promise.all([
-      this.prisma.settings.findFirst({
-        select: {
-          shopName: true,
-          shopAddress: true,
-          city: true,
-          state: true,
-          phone: true,
-          email: true,
-          logoImage: true,
-          currencySymbol: true,
-          currencyPosition: true,
-        },
-      }),
+  private async findCustomerByPhone(txOrPrisma: any, rawPhone: string) {
+    const trimmed = (rawPhone || '').trim();
+    const digits = trimmed.replace(/\D/g, '');
+    if (digits.length < 7) {
+      throw new BadRequestException('Please enter a valid phone number.');
+    }
+    if (/^0+$/.test(digits)) {
+      throw new BadRequestException('Please enter your registered phone number.');
+    }
+
+    const tailDigits = digits.length >= 10 ? digits.slice(-10) : digits;
+    const customer = await txOrPrisma.customer.findFirst({
+      where: {
+        OR: [
+          { phone: trimmed },
+          { phone: digits },
+          { phone: { endsWith: tailDigits } },
+        ],
+      },
+      include: {
+        productRates: true,
+      },
+    });
+
+    if (!customer) {
+      throw new NotFoundException(
+        'Phone number not found in Customer Master. Please contact the store to register your number.',
+      );
+    }
+    return customer;
+  }
+
+  async verifyCustomer(phone: string) {
+    const customer = await this.findCustomerByPhone(this.prisma, phone);
+    return {
+      id: customer.id,
+      name: customer.name,
+      phone: customer.phone,
+      address: customer.address,
+      state: customer.state,
+      gstNumber: customer.gstNumber,
+    };
+  }
+
+  async getCatalog(phone?: string) {
+    const settings = await this.prisma.settings.findFirst({
+      select: {
+        shopName: true,
+        shopAddress: true,
+        city: true,
+        state: true,
+        phone: true,
+        email: true,
+        logoImage: true,
+        currencySymbol: true,
+        currencyPosition: true,
+        enableCustomerWiseRate: true,
+      },
+    });
+
+    const store = settings || {
+      shopName: 'Our Store',
+      currencySymbol: '₹',
+      currencyPosition: 'BEFORE',
+      enableCustomerWiseRate: false,
+    };
+
+    // Only load products once a registered Customer Master phone is verified
+    if (!phone || !phone.trim()) {
+      return {
+        store,
+        customer: null,
+        categories: [],
+        brands: [],
+        products: [],
+      };
+    }
+
+    const customer = await this.findCustomerByPhone(this.prisma, phone);
+    const rateMap = new Map<number, number>();
+    if (store.enableCustomerWiseRate && Array.isArray(customer.productRates)) {
+      for (const cr of customer.productRates) {
+        if (Number(cr.rate) > 0) {
+          rateMap.set(Number(cr.productId), Number(cr.rate));
+        }
+      }
+    }
+
+    const [categories, brands, products] = await Promise.all([
       this.prisma.category.findMany({
         select: { id: true, name: true },
         orderBy: { name: 'asc' },
@@ -52,20 +126,31 @@ export class PublicCatalogService {
     ]);
 
     return {
-      store: settings || {
-        shopName: 'Our Store',
-        currencySymbol: '₹',
-        currencyPosition: 'BEFORE',
+      store,
+      customer: {
+        id: customer.id,
+        name: customer.name,
+        phone: customer.phone,
+        address: customer.address,
+        state: customer.state,
+        gstNumber: customer.gstNumber,
       },
       categories,
       brands,
-      products: products.map((p) => ({
-        ...p,
-        sellingRate: Number(p.sellingRate || 0),
-        mrp: Number(p.mrp || 0),
-        currentStock: Number(p.currentStock || 0),
-        packSize: p.packSize ? Number(p.packSize) : null,
-      })),
+      products: products.map((p) => {
+        const customRate = rateMap.get(p.id);
+        const defaultSellingRate = Number(p.sellingRate || 0);
+        const effectiveRate = customRate !== undefined ? customRate : defaultSellingRate;
+        return {
+          ...p,
+          sellingRate: effectiveRate,
+          baseSellingRate: defaultSellingRate,
+          isCustomerRate: customRate !== undefined,
+          mrp: Number(p.mrp || 0),
+          currentStock: Number(p.currentStock || 0),
+          packSize: p.packSize ? Number(p.packSize) : null,
+        };
+      }),
     };
   }
 
@@ -87,17 +172,6 @@ export class PublicCatalogService {
   }
 
   async createPublicOrder(dto: CreatePublicOrderDto) {
-    const customerName = (dto.customerName || '').trim();
-    const customerPhone = (dto.customerPhone || '').trim();
-    if (!customerName) {
-      throw new BadRequestException('Customer name is required.');
-    }
-    const digits = customerPhone.replace(/\D/g, '');
-    if (digits.length < 7) {
-      throw new BadRequestException('Please enter a valid phone number.');
-    }
-
-    // Aggregate quantities per productId in case duplicates are submitted
     const qtyByProduct = new Map<number, number>();
     for (const item of dto.items || []) {
       const pid = Number(item.productId);
@@ -112,6 +186,21 @@ export class PublicCatalogService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      // Strictly verify customer against Customer Master by phone number
+      const customer = await this.findCustomerByPhone(tx, dto.customerPhone);
+      const settings = await tx.settings.findFirst({
+        select: { enableCustomerWiseRate: true },
+      });
+
+      const rateMap = new Map<number, number>();
+      if (settings?.enableCustomerWiseRate && Array.isArray(customer.productRates)) {
+        for (const cr of customer.productRates) {
+          if (Number(cr.rate) > 0) {
+            rateMap.set(Number(cr.productId), Number(cr.rate));
+          }
+        }
+      }
+
       const productIds = Array.from(qtyByProduct.keys());
       const products = await tx.product.findMany({
         where: { id: { in: productIds } },
@@ -135,7 +224,8 @@ export class PublicCatalogService {
               : `Only ${available} ${prod.unit?.shortCode || ''} available for "${prod.name}".`,
           );
         }
-        const rate = Number(prod.sellingRate || 0);
+        const customRate = rateMap.get(prod.id);
+        const rate = customRate !== undefined ? customRate : Number(prod.sellingRate || 0);
         const amount = Number((rate * qty).toFixed(2));
         subtotal += amount;
         orderItemsData.push({
@@ -146,25 +236,6 @@ export class PublicCatalogService {
           discount: 0,
           tax: 0,
           amount,
-        });
-      }
-
-      // Resolve or create Customer record by phone
-      const tailDigits = digits.length >= 10 ? digits.slice(-10) : digits;
-      let customer = await tx.customer.findFirst({
-        where: {
-          OR: [
-            { phone: customerPhone },
-            { phone: { endsWith: tailDigits } },
-          ],
-        },
-      });
-      if (!customer) {
-        customer = await tx.customer.create({
-          data: {
-            name: customerName,
-            phone: customerPhone,
-          },
         });
       }
 
@@ -191,8 +262,8 @@ export class PublicCatalogService {
           orderNo,
           date: now,
           customerId: customer.id,
-          customerName,
-          customerPhone,
+          customerName: customer.name,
+          customerPhone: customer.phone,
           userId: defaultUser.id,
           paymentModeId: fallbackMode?.id || null,
           orderType: 'SALE',
@@ -217,7 +288,6 @@ export class PublicCatalogService {
         },
       });
 
-      // Deduct stock immediately so concurrent orders cannot oversell
       for (const [pid, qty] of qtyByProduct.entries()) {
         const updatedProduct = await tx.product.update({
           where: { id: pid },

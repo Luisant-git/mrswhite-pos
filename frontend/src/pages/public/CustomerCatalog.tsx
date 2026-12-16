@@ -1,9 +1,10 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import axios from 'axios';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import {
   ShoppingCart, Search, Plus, Minus, Trash2, X, CheckCircle2, Package,
-  Phone, MapPin, Store, ArrowRight, Sparkles, Tag
+  Phone, MapPin, Store, ArrowRight, Sparkles, Tag, UserCheck, LogOut, AlertCircle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { resolveProductImageUrl } from '../../components/ProductImageUpload';
@@ -13,6 +14,8 @@ const publicApi = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
+const STORAGE_PHONE_KEY = 'catalogCustomerPhone';
+
 interface CartItem {
   product: any;
   quantity: number;
@@ -20,6 +23,16 @@ interface CartItem {
 
 const CustomerCatalog = () => {
   const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
+
+  const [verifiedPhone, setVerifiedPhone] = useState<string>(() => {
+    const paramPhone = searchParams.get('phone')?.trim();
+    if (paramPhone) return paramPhone;
+    return localStorage.getItem(STORAGE_PHONE_KEY) || '';
+  });
+  const [phoneInput, setPhoneInput] = useState(verifiedPhone);
+  const [verifyError, setVerifyError] = useState('');
+  const [isVerifying, setIsVerifying] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
@@ -30,17 +43,44 @@ const CustomerCatalog = () => {
   const [cart, setCart] = useState<Record<number, CartItem>>({});
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [previewProduct, setPreviewProduct] = useState<any>(null);
-
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<any>(null);
 
+  // Store-only query first, or full customer-priced catalog when verifiedPhone is present
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['publicCatalog'],
-    queryFn: async () => (await publicApi.get('/public/catalog')).data,
+    queryKey: ['publicCatalog', verifiedPhone],
+    queryFn: async () => {
+      try {
+        const res = await publicApi.get('/public/catalog', {
+          params: verifiedPhone ? { phone: verifiedPhone } : undefined,
+        });
+        return res.data;
+      } catch (err: any) {
+        if (verifiedPhone && (err?.response?.status === 404 || err?.response?.status === 400)) {
+          localStorage.removeItem(STORAGE_PHONE_KEY);
+          setVerifiedPhone('');
+          setVerifyError(
+            err?.response?.data?.message ||
+              'Phone number is not registered in Customer Master.',
+          );
+          const fallback = await publicApi.get('/public/catalog');
+          return fallback.data;
+        }
+        throw err;
+      }
+    },
   });
 
+  useEffect(() => {
+    const paramPhone = searchParams.get('phone')?.trim();
+    if (paramPhone && paramPhone !== verifiedPhone) {
+      setVerifiedPhone(paramPhone);
+      setPhoneInput(paramPhone);
+      localStorage.setItem(STORAGE_PHONE_KEY, paramPhone);
+    }
+  }, [searchParams, verifiedPhone]);
+
   const store = data?.store || { shopName: 'Our Store', currencySymbol: '₹', currencyPosition: 'BEFORE' };
+  const customer = data?.customer || null;
   const products: any[] = data?.products || [];
   const categories: any[] = data?.categories || [];
   const brands: any[] = data?.brands || [];
@@ -52,7 +92,44 @@ const CustomerCatalog = () => {
     return store.currencyPosition === 'AFTER' ? `${fixed} ${sym}` : `${sym} ${fixed}`;
   };
 
-  // Only show categories/brands that have at least 1 product (avoid duplicate "ALL" category pill)
+  const handleVerifyPhone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = phoneInput.trim();
+    const digits = trimmed.replace(/\D/g, '');
+    if (digits.length < 7) {
+      setVerifyError('Please enter a valid registered phone number.');
+      return;
+    }
+
+    setVerifyError('');
+    setIsVerifying(true);
+    try {
+      const res = await publicApi.get('/public/catalog/verify-customer', {
+        params: { phone: trimmed },
+      });
+      localStorage.setItem(STORAGE_PHONE_KEY, res.data.phone || trimmed);
+      setVerifiedPhone(res.data.phone || trimmed);
+      setCart({});
+      toast.success(`Welcome, ${res.data.name}!`);
+    } catch (err: any) {
+      setVerifyError(
+        err?.response?.data?.message ||
+          'Phone number not found in Customer Master. Please contact the store.',
+      );
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  const handleSwitchCustomer = () => {
+    localStorage.removeItem(STORAGE_PHONE_KEY);
+    setVerifiedPhone('');
+    setPhoneInput('');
+    setVerifyError('');
+    setCart({});
+    setIsCartOpen(false);
+  };
+
   const activeCategories = useMemo(() => {
     const usedIds = new Set(products.map((p) => p.categoryId).filter(Boolean));
     return categories.filter((c) => usedIds.has(c.id) && c.name?.trim().toUpperCase() !== 'ALL');
@@ -141,8 +218,7 @@ const CustomerCatalog = () => {
   const placeOrderMutation = useMutation({
     mutationFn: async () => {
       const payload = {
-        customerName: customerName.trim(),
-        customerPhone: customerPhone.trim(),
+        customerPhone: customer?.phone || verifiedPhone,
         items: cartItems.map((it) => ({
           productId: it.product.id,
           quantity: it.quantity,
@@ -155,7 +231,7 @@ const CustomerCatalog = () => {
       setConfirmedOrder(order);
       setCart({});
       setIsCartOpen(false);
-      queryClient.invalidateQueries({ queryKey: ['publicCatalog'] });
+      queryClient.invalidateQueries({ queryKey: ['publicCatalog', verifiedPhone] });
       toast.success(`Order ${order.orderNo} placed successfully!`);
     },
     onError: (err: any) => {
@@ -163,23 +239,93 @@ const CustomerCatalog = () => {
     },
   });
 
-  const handleCheckout = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (cartItems.length === 0) {
-      toast.error('Your cart is empty.');
-      return;
-    }
-    if (!customerName.trim()) {
-      toast.error('Please enter your name.');
-      return;
-    }
-    const digits = customerPhone.replace(/\D/g, '');
-    if (digits.length < 7) {
-      toast.error('Please enter a valid phone number.');
-      return;
-    }
-    placeOrderMutation.mutate();
-  };
+  // Phone verification gate when customer is not yet verified in Customer Master
+  if (!isLoading && !customer) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-100 via-blue-50 to-emerald-50 flex items-center justify-center p-4 font-sans">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+          <div className="bg-gradient-to-r from-[#1E3A8A] to-[#2563EB] text-white p-6 text-center space-y-2">
+            {resolveProductImageUrl(store.logoImage) ? (
+              <img
+                src={resolveProductImageUrl(store.logoImage)}
+                alt={store.shopName}
+                className="w-16 h-16 mx-auto rounded-2xl object-contain bg-white p-1.5 shadow-md"
+              />
+            ) : (
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-white/15 flex items-center justify-center">
+                <Store size={28} />
+              </div>
+            )}
+            <h1 className="text-xl font-black tracking-tight">{store.shopName || 'Customer Catalog'}</h1>
+            {(store.city || store.shopAddress) && (
+              <p className="text-xs text-blue-100 flex items-center justify-center gap-1">
+                <MapPin size={12} /> {store.city || store.shopAddress}
+              </p>
+            )}
+          </div>
+
+          <form onSubmit={handleVerifyPhone} className="p-6 space-y-4">
+            <div className="text-center">
+              <h2 className="text-base font-black text-slate-900">Enter Your Mobile Number</h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Verify your registered phone number to view products and your customer pricing.
+              </p>
+            </div>
+
+            {verifyError && (
+              <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-xs text-red-700 flex items-start gap-2">
+                <AlertCircle size={16} className="shrink-0 mt-0.5 text-red-600" />
+                <div>
+                  <p className="font-bold">{verifyError}</p>
+                  {store.phone && (
+                    <a href={`tel:${store.phone}`} className="inline-flex items-center gap-1 text-red-800 underline font-bold mt-1">
+                      <Phone size={11} /> Call Store: {store.phone}
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">Registered Phone Number *</label>
+              <div className="relative">
+                <Phone size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="tel"
+                  required
+                  autoFocus
+                  value={phoneInput}
+                  onChange={(e) => {
+                    setPhoneInput(e.target.value);
+                    if (verifyError) setVerifyError('');
+                  }}
+                  placeholder="Enter 10-digit mobile number"
+                  className="w-full pl-10 pr-4 py-3 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isVerifying}
+              className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-colors disabled:opacity-50"
+            >
+              {isVerifying ? 'Checking...' : 'Continue to Catalog'} <ArrowRight size={16} />
+            </button>
+
+            {store.phone && (
+              <p className="text-center text-[11px] text-slate-500 pt-1">
+                Need help? Contact{' '}
+                <a href={`tel:${store.phone}`} className="font-bold text-blue-600 hover:underline">
+                  {store.phone}
+                </a>
+              </p>
+            )}
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans text-slate-900">
@@ -202,24 +348,26 @@ const CustomerCatalog = () => {
               <h1 className="font-black text-sm sm:text-lg text-slate-900 truncate leading-tight">
                 {store.shopName || 'Product Catalog'}
               </h1>
-              <div className="flex items-center gap-2.5 text-[11px] text-slate-500">
-                {(store.city || store.shopAddress) && (
-                  <span className="truncate flex items-center gap-1 max-w-[140px] sm:max-w-xs">
-                    <MapPin size={10} className="text-blue-600 shrink-0" />
-                    {store.city || store.shopAddress}
+              <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                {customer && (
+                  <span className="truncate flex items-center gap-1 font-bold text-emerald-700 max-w-[170px] sm:max-w-xs">
+                    <UserCheck size={11} className="shrink-0" /> {customer.name} ({customer.phone})
                   </span>
-                )}
-                {store.phone && (
-                  <a href={`tel:${store.phone}`} className="flex items-center gap-1 font-semibold text-blue-600 hover:underline shrink-0">
-                    <Phone size={10} /> {store.phone}
-                  </a>
                 )}
               </div>
             </div>
           </div>
 
-          {/* Cart Button (pinned top-right on mobile) */}
           <div className="flex items-center gap-2 sm:order-last shrink-0">
+            <button
+              type="button"
+              onClick={handleSwitchCustomer}
+              title="Switch Customer Phone"
+              className="px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center gap-1"
+            >
+              <LogOut size={14} />
+              <span className="hidden md:inline">Switch</span>
+            </button>
             <button
               type="button"
               onClick={() => setIsCartOpen(true)}
@@ -235,7 +383,6 @@ const CustomerCatalog = () => {
             </button>
           </div>
 
-          {/* Search Bar (full-width row 2 on mobile, inline on desktop) */}
           <div className="w-full sm:w-64 md:w-80 sm:ml-auto">
             <div className="relative">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -262,17 +409,17 @@ const CustomerCatalog = () => {
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-6 pb-24">
-        {/* Compact Hero Banner */}
+        {/* Customer Banner */}
         <div className="bg-gradient-to-r from-[#1E3A8A] via-[#2563EB] to-[#0EA5E9] text-white rounded-2xl p-3.5 sm:p-6 mb-4 shadow-md flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1 bg-white/15 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold mb-1.5">
-              <Sparkles size={11} /> Online Product Catalog
+              <Sparkles size={11} /> Welcome, {customer?.name}
             </div>
             <h2 className="text-base sm:text-2xl font-black tracking-tight leading-snug">
-              Browse & Order Easily
+              Product Catalog
             </h2>
             <p className="text-[11px] sm:text-sm text-blue-100 mt-0.5 line-clamp-2">
-              Add items to cart and order in seconds with your name & phone number.
+              Showing rates configured for your account ({customer?.phone}). Add items and order in 1 click.
             </p>
           </div>
           <div className="bg-white/15 backdrop-blur-xs rounded-xl px-3 sm:px-4 py-2 text-center shrink-0">
@@ -389,7 +536,7 @@ const CustomerCatalog = () => {
           <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-12 text-center text-slate-500">
             <Package size={40} className="mx-auto mb-2 text-slate-300" />
             <p className="font-bold text-slate-700">No products matched your filter</p>
-            <p className="text-xs mt-1">Try clearing your search or selecting All Categories.</p>
+            <p className="text-xs mt-1">Try clearing your search or selecting All.</p>
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
@@ -407,7 +554,6 @@ const CustomerCatalog = () => {
                   key={product.id}
                   className="bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md hover:border-blue-300 transition-all overflow-hidden flex flex-col"
                 >
-                  {/* Image Area */}
                   <div
                     onClick={() => setPreviewProduct(product)}
                     className="relative h-36 sm:h-48 bg-slate-50 flex items-center justify-center p-3 cursor-pointer group overflow-hidden border-b border-slate-100"
@@ -424,11 +570,15 @@ const CustomerCatalog = () => {
                       </div>
                     )}
 
-                    {hasDiscount && discountPct > 0 && (
+                    {product.isCustomerRate ? (
+                      <span className="absolute top-2.5 left-2.5 bg-indigo-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-xs">
+                        Your Rate
+                      </span>
+                    ) : hasDiscount && discountPct > 0 ? (
                       <span className="absolute top-2.5 left-2.5 bg-rose-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-xs">
                         {discountPct}% OFF
                       </span>
-                    )}
+                    ) : null}
 
                     {stock <= 0 ? (
                       <span className="absolute top-2.5 right-2.5 bg-slate-800/85 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
@@ -441,7 +591,6 @@ const CustomerCatalog = () => {
                     ) : null}
                   </div>
 
-                  {/* Product Details */}
                   <div className="p-3 sm:p-4 flex flex-col flex-1 justify-between gap-2.5">
                     <div>
                       <div className="flex flex-wrap items-center gap-1 mb-1">
@@ -629,7 +778,7 @@ const CustomerCatalog = () => {
         </div>
       )}
 
-      {/* Cart & Checkout Slide-Over Drawer */}
+      {/* Cart & 1-Click Order Drawer (No Name/Phone Inputs — Auto-Linked to Customer Master) */}
       {isCartOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex justify-end"
@@ -716,46 +865,41 @@ const CustomerCatalog = () => {
               )}
             </div>
 
-            {cartItems.length > 0 && (
-              <form onSubmit={handleCheckout} className="p-4 border-t border-slate-200 bg-white space-y-3 shrink-0">
-                <div className="flex justify-between items-center text-sm font-black text-slate-900 pb-2 border-b border-slate-100">
+            {cartItems.length > 0 && customer && (
+              <div className="p-4 border-t border-slate-200 bg-white space-y-3 shrink-0">
+                <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 text-xs space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-black text-blue-900 uppercase text-[10px] tracking-wide flex items-center gap-1">
+                      <UserCheck size={12} /> Customer Account
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleSwitchCustomer}
+                      className="text-[11px] font-bold text-blue-700 hover:underline"
+                    >
+                      Change
+                    </button>
+                  </div>
+                  <p className="font-bold text-slate-900 text-sm">{customer.name}</p>
+                  <p className="text-slate-600 font-semibold">{customer.phone}</p>
+                  {customer.address && <p className="text-slate-500">{customer.address}</p>}
+                </div>
+
+                <div className="flex justify-between items-center text-sm font-black text-slate-900 pt-1">
                   <span>Order Total</span>
                   <span className="text-lg text-emerald-700">{formatMoney(totalCartAmount)}</span>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Your Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="Enter your name"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm outline-none focus:border-blue-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number *</label>
-                  <input
-                    type="tel"
-                    required
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="Enter your mobile number"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm outline-none focus:border-blue-500"
-                  />
-                </div>
-
                 <button
-                  type="submit"
+                  type="button"
                   disabled={placeOrderMutation.isPending}
+                  onClick={() => placeOrderMutation.mutate()}
                   className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   <CheckCircle2 size={18} />
                   {placeOrderMutation.isPending ? 'Placing Order...' : 'Place Order'}
                 </button>
-              </form>
+              </div>
             )}
           </div>
         </div>

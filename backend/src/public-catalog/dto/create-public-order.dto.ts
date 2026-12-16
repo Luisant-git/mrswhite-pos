@@ -24,10 +24,6 @@ export class PublicOrderItemDto {
 export class CreatePublicOrderDto {
   @IsString()
   @IsNotEmpty()
-  customerName: string;
-
-  @IsString()
-  @IsNotEmpty()
   customerPhone: string;
 
   @IsString()
