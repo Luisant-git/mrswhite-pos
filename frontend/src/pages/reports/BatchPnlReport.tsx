@@ -53,12 +53,16 @@ const BatchPnlReport = () => {
     new Set([
       ...batchProductions.map((p: any) => p.finishedProductId),
       ...(selectedBatch?.finishedProductId ? [selectedBatch.finishedProductId] : []),
+      ...(selectedBatch?.packagingEntries?.flatMap((pe: any) => pe.items?.map((it: any) => it.productId) || []) || []),
     ]),
   );
-  const mfgProductIds = new Set(batches.map((b: any) => b.finishedProductId).filter(Boolean));
+  const mfgProductIds = new Set([
+    ...batches.map((b: any) => b.finishedProductId).filter(Boolean),
+    ...batches.flatMap((b: any) => b.packagingEntries?.flatMap((pe: any) => pe.items?.map((it: any) => it.productId) || []) || []),
+  ]);
   const availableProducts = workName
     ? products.filter((p: any) => batchProductIds.includes(p.id))
-    : products.filter((p: any) => p.isManufacturingProduct || mfgProductIds.has(p.id));
+    : products.filter((p: any) => p.isManufacturingProduct || p.packSize || mfgProductIds.has(p.id));
 
   useEffect(() => {
     if (workName && availableProducts.length === 1) {

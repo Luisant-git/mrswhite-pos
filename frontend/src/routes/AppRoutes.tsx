@@ -38,12 +38,15 @@ import SalesView from '../pages/sales/SalesView';
 import CustomerReceipts from '../pages/sales/CustomerReceipts';
 import SalesReturn from '../pages/sales/SalesReturn';
 import OrdersList from '../pages/sales/OrdersList';
+import CustomerOrders from '../pages/sales/CustomerOrders';
+import CustomerCatalog from '../pages/public/CustomerCatalog';
 
 // Raw Materials & Production
 import RawMaterialMaster from '../pages/raw-materials/RawMaterialMaster';
 import RawMaterialPurchaseEntry from '../pages/raw-materials/RawMaterialPurchaseEntry';
 import RawMaterialPurchaseList from '../pages/raw-materials/RawMaterialPurchaseList';
 import Production from '../pages/production/Production';
+import PackagingEntry from '../pages/production/PackagingEntry';
 import ManufacturingProducts from '../pages/production/ManufacturingProducts';
 
 // Inventory
@@ -93,6 +96,10 @@ const AppRoutes = () => {
       
       {/* Payment Redirect (Public) */}
       <Route path="/pay" element={<UpiRedirect />} />
+
+      {/* Public Customer E-Commerce Catalog */}
+      <Route path="/shop" element={<CustomerCatalog />} />
+      <Route path="/catalog" element={<CustomerCatalog />} />
       
       {/* Protected Routes */}
       <Route element={<ProtectedRoute />}>
@@ -130,6 +137,7 @@ const AppRoutes = () => {
         <Route element={<ProtectedRoute requiredPerms="sales_estimation" />}><Route path="/sales/estimation" element={<Estimation />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="sales_estimation" />}><Route path="/sales/estimation-list" element={<EstimationList />} /></Route>
         <Route element={<ProtectedRoute requiredPerms={['sales_pos', 'sales_estimation', 'sales_orders']} />}><Route path="/sales/orders" element={<OrdersList />} /></Route>
+        <Route element={<ProtectedRoute requiredPerms={['customer_orders', 'sales_orders', 'sales_pos']} />}><Route path="/customer-orders" element={<CustomerOrders />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="sales_receipts" />}><Route path="/sales/receipts" element={<CustomerReceipts />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="sales_return" />}><Route path="/sales/return" element={<SalesReturn />} /></Route>
         <Route element={<ProtectedRoute requiredPerms={['sales_pos', 'sales_return', 'sales_receipts']} />}><Route path="/sales/history" element={<SalesHistory />} /></Route>
@@ -175,6 +183,7 @@ const AppRoutes = () => {
         <Route element={<ProtectedRoute requiredPerms="mfg_rm_purchase" />}><Route path="/raw-materials/purchase" element={<RawMaterialPurchaseEntry />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="mfg_rm_purchase" />}><Route path="/raw-materials/purchase-list" element={<RawMaterialPurchaseList />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="mfg_production" />}><Route path="/production" element={<Production />} /></Route>
+        <Route element={<ProtectedRoute requiredPerms={['mfg_packaging', 'mfg_production']} />}><Route path="/production/packaging" element={<PackagingEntry />} /></Route>
         <Route element={<ProtectedRoute requiredPerms="mfg_product_master" />}><Route path="/production/products" element={<ManufacturingProducts />} /></Route>
 
         {/* Settings */}

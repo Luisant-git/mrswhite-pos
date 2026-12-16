@@ -190,7 +190,7 @@ const MainLayout = () => {
         // If we are not on the dashboard/home, navigate back
         const path = window.location.pathname;
         const isDataEntryPath =
-          ['/purchase/new', '/sales/pos', '/sales/estimation', '/purchase/return', '/sales/return', '/production', '/raw-materials/purchase'].includes(path) ||
+          ['/purchase/new', '/sales/pos', '/sales/estimation', '/purchase/return', '/sales/return', '/production', '/production/packaging', '/raw-materials/purchase'].includes(path) ||
           path.startsWith('/master') ||
           path.startsWith('/expenses') ||
           path.startsWith('/raw-materials/master');
@@ -227,9 +227,10 @@ const MainLayout = () => {
     true, // Dashboard
     hasAnyPerm(['master_products', 'mfg_product_master', 'master_brands', 'master_categories', 'master_units', 'master_suppliers', 'master_customers', 'master_payment_modes', 'master_payment_types', 'master_expense_categories']),
     hasAnyPerm(['purchase_entry', 'purchase_list', 'purchase_return', 'purchase_payments']),
-    hasAnyPerm(['mfg_rm_master', 'mfg_rm_purchase', 'mfg_production', 'mfg_product_master']),
+    hasAnyPerm(['mfg_rm_master', 'mfg_rm_purchase', 'mfg_production', 'mfg_packaging', 'mfg_product_master']),
     hasAnyPerm(['sales_pos', 'sales_return', 'sales_receipts']),
     hasPerm('sales_estimation'),
+    hasAnyPerm(['customer_orders', 'sales_orders', 'sales_pos']),
     hasPerm('expenses_entry'),
     hasAnyPerm(['services_items', 'services_sales', 'services_sales_list']),
     hasAnyPerm(['reports_sales', 'reports_sales_return', 'reports_estimations', 'reports_purchase', 'reports_purchase_return', 'reports_rm_purchase', 'reports_rm_stock', 'reports_production', 'reports_batch_pnl', 'reports_stock', 'reports_profit_ledger', 'reports_service_sales', 'reports_customer_receipts', 'reports_supplier_payments'])
@@ -284,6 +285,7 @@ const MainLayout = () => {
               <MobileDropdownItem to="/raw-materials/master" icon="fa-database" title="Raw Material Master" />
               <MobileDropdownItem to="/raw-materials/purchase" icon="fa-shopping-cart" title="Raw Material Purchase" />
               {hasPerm('mfg_production') && <MobileDropdownItem to="/production" icon="fa-cogs" title="Production Entry" />}
+              {hasAnyPerm(['mfg_packaging', 'mfg_production']) && <MobileDropdownItem to="/production/packaging" icon="fa-archive" title="Packaging Entry" />}
             </MobileNavDropdown>
 
             <MobileNavDropdown title="Sales" icon="fa-shopping-cart" isActive={isSalesActive && location.pathname !== '/sales/estimation' && location.pathname !== '/sales/orders'}>
@@ -297,6 +299,13 @@ const MainLayout = () => {
               <MobileNavDropdown title="Estimation" icon="fa-file-invoice" isActive={location.pathname.startsWith('/sales/estimation')}>
                 <MobileDropdownItem to="/sales/estimation" icon="fa-plus-circle" title="Estimation Entry" />
                 <MobileDropdownItem to="/sales/estimation-list" icon="fa-list-ul" title="Estimation List" />
+              </MobileNavDropdown>
+            )}
+
+            {hasAnyPerm(['customer_orders', 'sales_orders', 'sales_pos']) && (
+              <MobileNavDropdown title="Customer Orders" icon="fa-shopping-bag" isActive={location.pathname.startsWith('/customer-orders')}>
+                <MobileDropdownItem to="/customer-orders" icon="fa-list-alt" title="Customer Orders" />
+                <MobileDropdownItem to="/shop" icon="fa-external-link" title="Customer Catalog Link" />
               </MobileNavDropdown>
             )}
 
@@ -362,7 +371,7 @@ const MainLayout = () => {
                   onClick={() => {
                     const currentPath = location.pathname;
                     const isDataEntryPath =
-                      ['/purchase/new', '/sales/pos', '/sales/estimation', '/purchase/return', '/sales/return', '/production', '/raw-materials/purchase'].includes(currentPath) ||
+                      ['/purchase/new', '/sales/pos', '/sales/estimation', '/purchase/return', '/sales/return', '/production', '/production/packaging', '/raw-materials/purchase'].includes(currentPath) ||
                       currentPath.startsWith('/master') ||
                       currentPath.startsWith('/expenses') ||
                       currentPath.startsWith('/raw-materials/master');
@@ -419,13 +428,14 @@ const MainLayout = () => {
                     </NavDropdown>
                   )}
 
-                  {hasAnyPerm(['mfg_rm_master', 'mfg_rm_purchase', 'mfg_production', 'mfg_product_master']) && (
+                  {hasAnyPerm(['mfg_rm_master', 'mfg_rm_purchase', 'mfg_production', 'mfg_packaging', 'mfg_product_master']) && (
                     <NavDropdown title="Manufacturing" icon="fa-industry" isActive={isManufacturingActive} compact={showBackButton} isCrowded={isCrowded}>
                       {hasPerm('mfg_product_master') && <DropdownItem to="/production/products" icon="fa-cubes" title="Manufacturing Products" />}
                       {hasPerm('mfg_rm_master') && <DropdownItem to="/raw-materials/master" icon="fa-database" title="Raw Material Master" />}
                       {hasPerm('mfg_rm_purchase') && <DropdownItem to="/raw-materials/purchase" icon="fa-shopping-cart" title="Raw Material Purchase" />}
                       <div className="h-px bg-gray-100 my-1 mx-4"></div>
                       {hasPerm('mfg_production') && <DropdownItem to="/production" icon="fa-cogs" title="Production Entry" />}
+                      {hasAnyPerm(['mfg_packaging', 'mfg_production']) && <DropdownItem to="/production/packaging" icon="fa-archive" title="Packaging Entry" />}
                     </NavDropdown>
                   )}
 
@@ -443,6 +453,13 @@ const MainLayout = () => {
                     <NavDropdown title="Estimation" icon="fa-file-invoice" isActive={location.pathname.startsWith('/sales/estimation')} compact={showBackButton} isCrowded={isCrowded}>
                       <DropdownItem to="/sales/estimation" icon="fa-plus-circle" title="Estimation Entry" />
                       <DropdownItem to="/sales/estimation-list" icon="fa-list-ul" title="Estimation List" />
+                    </NavDropdown>
+                  )}
+
+                  {hasAnyPerm(['customer_orders', 'sales_orders', 'sales_pos']) && (
+                    <NavDropdown title="Customer Orders" icon="fa-shopping-bag" isActive={location.pathname.startsWith('/customer-orders')} compact={showBackButton} isCrowded={isCrowded}>
+                      <DropdownItem to="/customer-orders" icon="fa-list-alt" title="Customer Orders" />
+                      <DropdownItem to="/shop" icon="fa-external-link" title="Open Product Catalog" />
                     </NavDropdown>
                   )}
 
@@ -647,12 +664,13 @@ const MainLayout = () => {
                   </MobileNavDropdown>
                 )}
 
-                {hasAnyPerm(['mfg_rm_master', 'mfg_rm_purchase', 'mfg_production', 'mfg_product_master']) && (
+                {hasAnyPerm(['mfg_rm_master', 'mfg_rm_purchase', 'mfg_production', 'mfg_packaging', 'mfg_product_master']) && (
                   <MobileNavDropdown title="Manufacturing" icon="fa-industry" isActive={isManufacturingActive}>
                     {hasPerm('mfg_product_master') && <MobileDropdownItem to="/production/products" icon="fa-cubes" title="Manufacturing Products" onClick={closeMobileMenu} />}
                     {hasPerm('mfg_rm_master') && <MobileDropdownItem to="/raw-materials/master" icon="fa-database" title="Raw Material Master" onClick={closeMobileMenu} />}
                     {hasPerm('mfg_rm_purchase') && <MobileDropdownItem to="/raw-materials/purchase" icon="fa-shopping-cart" title="Raw Material Purchase" onClick={closeMobileMenu} />}
                     {hasPerm('mfg_production') && <MobileDropdownItem to="/production" icon="fa-cogs" title="Production Entry" onClick={closeMobileMenu} />}
+                    {hasAnyPerm(['mfg_packaging', 'mfg_production']) && <MobileDropdownItem to="/production/packaging" icon="fa-archive" title="Packaging Entry" onClick={closeMobileMenu} />}
                   </MobileNavDropdown>
                 )}
 
@@ -663,6 +681,13 @@ const MainLayout = () => {
                     {hasPerm('sales_pos') && <MobileDropdownItem to="/sales/estimation" icon="fa-file-invoice" title="Estimation" onClick={closeMobileMenu} />}
                     {hasPerm('sales_return') && <MobileDropdownItem to="/sales/return" icon="fa-reply" title="Sales Return" isDanger onClick={closeMobileMenu} />}
                     {hasPerm('sales_receipts') && <MobileDropdownItem to="/sales/receipts" icon="fa-money" title="Customer Receipts" onClick={closeMobileMenu} />}
+                  </MobileNavDropdown>
+                )}
+
+                {hasAnyPerm(['customer_orders', 'sales_orders', 'sales_pos']) && (
+                  <MobileNavDropdown title="Customer Orders" icon="fa-shopping-bag" isActive={location.pathname.startsWith('/customer-orders')}>
+                    <MobileDropdownItem to="/customer-orders" icon="fa-list-alt" title="Customer Orders" onClick={closeMobileMenu} />
+                    <MobileDropdownItem to="/shop" icon="fa-external-link" title="Open Product Catalog" onClick={closeMobileMenu} />
                   </MobileNavDropdown>
                 )}
 

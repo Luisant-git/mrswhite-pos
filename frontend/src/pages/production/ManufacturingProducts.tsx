@@ -13,6 +13,7 @@ import LeaveConfirmModal from '../../components/LeaveConfirmModal';
 import { ProductImageUpload, ProductImageThumb, resolveProductImageUrl } from '../../components/ProductImageUpload';
 import { useNavigate } from 'react-router-dom';
 import Select from 'react-select';
+import { PACK_UNITS, parsePackFromProductName } from '../../utils/packagingUnits';
 
 const productSchema = z.object({
   code: z.string().trim().min(1, 'Product Code is required'),
@@ -31,6 +32,10 @@ const productSchema = z.object({
   minStock: z.coerce.number().min(0).default(0),    // Min Qty (Alert)
   reorderLevel: z.coerce.number().min(0).default(0),
   rawMaterials: z.array(z.number()).optional(),
+  packSize: z.coerce.number().optional().nullable(),
+  packUnit: z.string().optional(),
+  bottlesPerBox: z.coerce.number().optional().nullable(),
+  stockCountMode: z.string().default('BOTTLES'),
 });
 
 type ProductFormValues = z.infer<typeof productSchema>;
@@ -150,6 +155,10 @@ const Products = () => {
       minStock: '' as any,
       reorderLevel: '' as any,
       rawMaterials: [],
+      packSize: '' as any,
+      packUnit: 'ML',
+      bottlesPerBox: 5 as any,
+      stockCountMode: 'BOTTLES',
     }
   });
 
@@ -168,17 +177,6 @@ const Products = () => {
     queryFn: async () => (await api.get('/products')).data 
   });
 
-  const { data: nextCodeData } = useQuery({
-    queryKey: ['nextProductCode'],
-    queryFn: async () => (await api.get('/products/next-code')).data
-  });
-
-  useEffect(() => {
-    if (nextCodeData?.code && !editingId) {
-      setValue('code', nextCodeData.code);
-    }
-  }, [nextCodeData, editingId, setValue]);
-
   const handleAutoCode = async () => {
     try {
       const res = await api.get('/products/next-code');
@@ -191,7 +189,7 @@ const Products = () => {
   };
 
   const filteredProducts = products.filter((p: any) => {
-    if (onlyMfgFilter && !p.isManufacturingProduct && (!p.rawMaterials || p.rawMaterials.length === 0)) return false;
+    if (onlyMfgFilter && !p.isManufacturingProduct && !p.packSize && (!p.rawMaterials || p.rawMaterials.length === 0)) return false;
     if (filterCategory && p.categoryId?.toString() !== filterCategory) return false;
     if (filterBrand && p.brandId?.toString() !== filterBrand) return false;
     if (searchTerm && !p.name.toLowerCase().includes(searchTerm.toLowerCase()) && !p.code.toLowerCase().includes(searchTerm.toLowerCase())) return false;
@@ -211,6 +209,10 @@ const Products = () => {
         brandId: data.brandId ? parseInt(data.brandId) : undefined,
         unitId: parseInt(data.unitId || '0'),
         supplierId: data.supplierId ? parseInt(data.supplierId) : undefined,
+        packSize: data.packSize ? Number(data.packSize) : null,
+        packUnit: data.packUnit || null,
+        bottlesPerBox: data.bottlesPerBox ? Number(data.bottlesPerBox) : null,
+        stockCountMode: data.stockCountMode || 'BOTTLES',
         isManufacturingProduct: true,
       };
       if (settings?.enableMfgProductImage) {
@@ -307,10 +309,11 @@ const Products = () => {
       minStock: '' as any,
       reorderLevel: '' as any,
       rawMaterials: [],
+      packSize: '' as any,
+      packUnit: 'ML',
+      bottlesPerBox: 5 as any,
+      stockCountMode: 'BOTTLES',
     });
-    if (nextCodeData?.code) {
-      setValue('code', nextCodeData.code);
-    }
     setIsMobileDrawerOpen(true);
   };
 
@@ -333,6 +336,11 @@ const Products = () => {
     setValue('minStock', Number(product.minStock));
     setValue('reorderLevel', Number(product.reorderLevel));
     setValue('rawMaterials', product.rawMaterials?.map((rm: any) => rm.rawMaterialId) || []);
+    const parsed = parsePackFromProductName(product.name);
+    setValue('packSize', product.packSize ? Number(product.packSize) : (parsed.packSize as any));
+    setValue('packUnit', product.packUnit || parsed.packUnit || 'ML');
+    setValue('bottlesPerBox', product.bottlesPerBox || 5);
+    setValue('stockCountMode', product.stockCountMode || 'BOTTLES');
     setIsMobileDrawerOpen(true);
   };
 
@@ -404,9 +412,8 @@ const Products = () => {
               <input 
                 {...register('code')}
                 type="text" 
-                readOnly
-                placeholder="Code"
-                className={`w-full px-3 py-1.5 border ${errors.code ? 'border-red-500' : 'border-[#ccc]'} rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px] bg-gray-100`}
+                placeholder="Enter Product Code"
+                className={`w-full px-3 py-1.5 border ${errors.code ? 'border-red-500' : 'border-[#ccc]'} rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px] bg-white`}
               />
               {errors.code && <span className="text-red-500 text-xs mt-1 block">{errors.code.message}</span>}
             </div>
@@ -428,7 +435,16 @@ const Products = () => {
             <input 
               {...register('name')}
               type="text" 
-              placeholder="Enter finished product name"
+              placeholder="e.g. TC 250 ML, Floor Cleaner 1 Ltr"
+              onBlur={(e) => {
+                if (!watch('packSize')) {
+                  const parsed = parsePackFromProductName(e.target.value);
+                  if (parsed.packSize) {
+                    setValue('packSize', parsed.packSize as any);
+                    setValue('packUnit', parsed.packUnit);
+                  }
+                }
+              }}
               className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px]"
             />
             {errors.name && <span className="text-red-500 text-xs mt-1 block">{errors.name.message}</span>}
@@ -441,6 +457,53 @@ const Products = () => {
               onUploadingChange={setIsUploadingImage}
             />
           )}
+
+          {/* Bottle Size & Box Packaging Rule */}
+          <div className="bg-emerald-50/70 border border-emerald-200 rounded-md p-3 space-y-2">
+            <h3 className="font-bold text-[12px] text-emerald-900 uppercase">Bottle & Box Size Rule (Optional)</h3>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">Bottle Size</label>
+                <input
+                  {...register('packSize')}
+                  type="number"
+                  step="any"
+                  min="0"
+                  placeholder="250"
+                  className="w-full px-2 py-1.5 border border-gray-300 rounded text-[13px] bg-white text-right font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">Size Unit</label>
+                <select
+                  {...register('packUnit')}
+                  className="w-full px-2 py-1.5 border border-gray-300 rounded text-[12px] bg-white font-bold"
+                >
+                  {PACK_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">Bottles / Box</label>
+                <input
+                  {...register('bottlesPerBox')}
+                  type="number"
+                  min="1"
+                  placeholder="5"
+                  className="w-full px-2 py-1.5 border border-gray-300 rounded text-[13px] bg-white text-right font-bold"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Stock Added When Packaged</label>
+              <select
+                {...register('stockCountMode')}
+                className="w-full px-2.5 py-1.5 border border-gray-300 rounded text-[12px] bg-white font-semibold"
+              >
+                <option value="BOTTLES">Count POS Stock in Bottles / Pcs</option>
+                <option value="BOXES">Count POS Stock in Boxes</option>
+              </select>
+            </div>
+          </div>
 
           <div className="mb-1 relative z-50">
             <label className="block text-[12px] font-bold text-[#1F2937] mb-1">Raw Materials Used (Optional)</label>
@@ -733,7 +796,7 @@ const Products = () => {
                 {settings?.enableMfgProductImage && <th className="px-3 py-2 border-r border-[#444] text-center w-14">Image</th>}
                 <th className="px-3 py-2 border-r border-[#444]">Code</th>
                 <th className="px-3 py-2 border-r border-[#444] whitespace-normal min-w-[200px] max-w-[300px]">Product Description</th>
-                <th className="px-3 py-2 border-r border-[#444]">Raw Materials</th>
+                <th className="px-3 py-2 border-r border-[#444]">Pack / Box Rule</th>
                 <th className="px-3 py-2 border-r border-[#444]">Category</th>
                 <th className="px-3 py-2 border-r border-[#444]">Brand</th>
                 <th className="px-3 py-2 border-r border-[#444] text-center">Stock</th>
@@ -768,18 +831,22 @@ const Products = () => {
                         {product.name}
                       </div>
                     </td>
-                    <td data-label="Raw Materials" className="px-3 py-2.5 border-r border-[#E5E7EB]">
-                      {product.rawMaterials?.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
-                          {product.rawMaterials.map((rm: any) => (
-                            <span key={rm.rawMaterialId} className="text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200 px-1.5 py-0.5 rounded">
-                              {rm.rawMaterial?.name || rm.rawMaterialId}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-[10px] text-gray-400">-</span>
-                      )}
+                    <td data-label="Pack Rule" className="px-3 py-2.5 border-r border-[#E5E7EB]">
+                      <div className="flex flex-wrap gap-1">
+                        {product.packSize && (
+                          <span className="text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200 px-1.5 py-0.5 rounded">
+                            {Number(product.packSize)} {product.packUnit || 'ML'}
+                          </span>
+                        )}
+                        {product.bottlesPerBox && (
+                          <span className="text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded">
+                            {product.bottlesPerBox}/Box
+                          </span>
+                        )}
+                        {!product.packSize && !product.bottlesPerBox && (
+                          <span className="text-[10px] text-gray-400">-</span>
+                        )}
+                      </div>
                     </td>
                     <td data-label="Category" className="px-3 py-2.5 border-r border-[#E5E7EB]">
                       <span className="text-[10px] font-bold text-[#16A34A] uppercase bg-[#DCFCE7] px-2 py-0.5 rounded">{product.category?.name || '-'}</span>

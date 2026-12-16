@@ -245,6 +245,9 @@ export class OrdersService {
     if (query?.orderType && (query.orderType === 'SALE' || query.orderType === 'ESTIMATION')) {
       where.orderType = query.orderType;
     }
+    if (query?.orderSource && (query.orderSource === 'MOBILE' || query.orderSource === 'CATALOG')) {
+      where.orderSource = query.orderSource;
+    }
     if (query?.status) {
       where.status = query.status;
     }

@@ -23,7 +23,7 @@ const OrdersList = () => {
   const { data: orders = [], isLoading, isFetching, refetch } = useQuery({
     queryKey: ['orders'],
     queryFn: async () => {
-      const { data } = await api.get('/orders');
+      const { data } = await api.get('/orders', { params: { orderSource: 'MOBILE' } });
       return data;
     },
     refetchInterval: 15000,

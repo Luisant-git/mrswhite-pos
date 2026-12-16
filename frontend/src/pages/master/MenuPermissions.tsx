@@ -42,6 +42,7 @@ const MODULES = [
       { id: 'mfg_rm_master', name: 'Raw Material Master' },
       { id: 'mfg_rm_purchase', name: 'Raw Material Purchase' },
       { id: 'mfg_production', name: 'Production Entry' },
+      { id: 'mfg_packaging', name: 'Packaging Entry' },
     ]
   },
   {
@@ -50,7 +51,8 @@ const MODULES = [
     icon: <Shield size={18} />,
     permissions: [
       { id: 'sales_pos', name: 'Sales Entry (POS)' },
-      { id: 'sales_orders', name: 'Orders List' },
+      { id: 'sales_orders', name: 'Mobile Orders List' },
+      { id: 'customer_orders', name: 'Customer Orders (Catalog Link)' },
       { id: 'sales_return', name: 'Sales Return' },
       { id: 'sales_receipts', name: 'Customer Receipts' },
     ]

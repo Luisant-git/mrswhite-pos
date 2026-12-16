@@ -970,6 +970,9 @@ model Order {
   paymentMode   PaymentMode? @relation(fields: [paymentModeId], references: [id])
 
   orderType     String  @default("SALE") // "SALE" | "ESTIMATION"
+  orderSource   String  @default("MOBILE") // "MOBILE" | "CATALOG"
+  customerName  String?
+  customerPhone String?
   status        String  @default("Pending") // "Pending" | "Converted" | "Cancelled"
   convertedType String? // "SALE" | "ESTIMATION"
   convertedRef  String? // e.g. INV-00001 or EST-00001

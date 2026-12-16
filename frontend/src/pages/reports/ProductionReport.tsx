@@ -40,6 +40,11 @@ const ProductionReport = () => {
 
       const mappedBatches = (batchesData || []).flatMap((b: any) => {
         const inputsSummary = (b.inputs || []).map((inp: any) => `${inp.rawMaterial?.name} (${Number(inp.quantity)} ${inp.rawMaterial?.unit?.shortCode || ''})`).join(', ');
+        const packagedSummary = (b.packagingEntries || [])
+          .flatMap((pe: any) => (pe.items || []).map((it: any) => `${it.product?.name} × ${it.boxesCount} Box (${it.totalBottles} Btl)`))
+          .join(', ');
+        const packagedProductIds = (b.packagingEntries || [])
+          .flatMap((pe: any) => (pe.items || []).map((it: any) => Number(it.productId)));
         const totalInputQty = (b.inputs || []).reduce((s: number, inp: any) => s + Number(inp.quantity || 0), 0);
         const unitLabel = b.finishedProduct?.unit?.shortCode || b.bulkUnit || '';
         return [{
@@ -53,8 +58,12 @@ const ProductionReport = () => {
           rawMaterialId: b.inputs?.[0]?.rawMaterialId || 0,
           rawMaterialIds: (b.inputs || []).map((inp: any) => Number(inp.rawMaterialId)),
           intakeQuantity: totalInputQty,
-          finishedProduct: b.finishedProduct?.name || b.bulkProductName || '-',
-          finishedProductId: b.finishedProductId || 0,
+          finishedProduct: b.finishedProduct?.name || packagedSummary || `${b.bulkProductName} (${b.bulkUnit})`,
+          finishedProductId: b.finishedProductId || packagedProductIds[0] || 0,
+          finishedProductIds: Array.from(new Set([
+            ...(b.finishedProductId ? [Number(b.finishedProductId)] : []),
+            ...packagedProductIds,
+          ])),
           outcomeQuantity: Number(b.producedQty || 0),
           wastageQty: Number(b.wastageQty || 0),
           unitLabel,
@@ -120,7 +129,13 @@ const ProductionReport = () => {
         : p.rawMaterialId?.toString() === filterRmId;
       if (!matchesRm) return false;
     }
-    if (filterProductId && p.finishedProductId?.toString() !== filterProductId) return false;
+    if (filterProductId) {
+      const pidNum = Number(filterProductId);
+      const matchesProduct = Array.isArray(p.finishedProductIds)
+        ? p.finishedProductIds.includes(pidNum)
+        : p.finishedProductId?.toString() === filterProductId;
+      if (!matchesProduct) return false;
+    }
 
     if (!quickSearch) return true;
     const term = quickSearch.toLowerCase();

@@ -30,6 +30,7 @@ import { PackagingModule } from './packaging/packaging.module';
 import { RawMaterialPurchasesModule } from './raw-material-purchases/raw-material-purchases.module';
 import { RawMaterialsModule } from './raw-materials/raw-materials.module';
 import { RawMaterialCategoriesModule } from './raw-material-categories/raw-material-categories.module';
+import { PublicCatalogModule } from './public-catalog/public-catalog.module';
 import { RolesModule } from './roles/roles.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { ConfigModule } from '@nestjs/config';
@@ -77,6 +78,7 @@ import { ServiceSalesModule } from './service-sales/service-sales.module';
     RawMaterialPurchasesModule,
     RawMaterialsModule,
     RawMaterialCategoriesModule,
+    PublicCatalogModule,
     RolesModule,
     EstimationsModule,
     OrdersModule,

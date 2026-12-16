@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Edit, Trash2, CheckCircle, Box, Maximize, Minimize, Search, PlusCircle,
-  RotateCcw, Eye, X, FileText
+  RotateCcw, Eye, X, FileText, PackageCheck, ArrowRight
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -11,6 +11,7 @@ import SearchableSelect from '../../components/SearchableSelect';
 import DeleteConfirmationModal from '../../components/DeleteConfirmationModal';
 import LeaveConfirmModal from '../../components/LeaveConfirmModal';
 import BatchViewModal from './BatchViewModal';
+import { BULK_UNITS } from '../../utils/packagingUnits';
 import { useSettings } from '../../contexts/SettingsContext';
 
 interface InputRow {
@@ -20,6 +21,8 @@ interface InputRow {
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   IN_PROGRESS: { label: 'In Progress', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
+  READY_TO_PACK: { label: 'Ready to Pack', cls: 'bg-blue-100 text-blue-800 border-blue-200' },
+  PARTIALLY_PACKED: { label: 'Partially Packed', cls: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
   COMPLETED: { label: 'Completed', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
 };
 
@@ -28,7 +31,7 @@ const Production = () => {
   const navigate = useNavigate();
   const { formatCurrency } = useSettings();
 
-  const [filterStatus, setFilterStatus] = useState<'ALL' | 'IN_PROGRESS' | 'COMPLETED'>('ALL');
+  const [filterStatus, setFilterStatus] = useState<'ALL' | 'TO_PACK' | 'IN_PROGRESS' | 'COMPLETED'>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [isFullTable, setIsFullTable] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
@@ -41,9 +44,10 @@ const Production = () => {
   const [batchNo, setBatchNo] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [workName, setWorkName] = useState('');
+  const [productionMode, setProductionMode] = useState<'BULK' | 'DIRECT'>('BULK');
+  const [bulkProductName, setBulkProductName] = useState('');
+  const [bulkUnit, setBulkUnit] = useState('Ltr');
   const [finishedProductId, setFinishedProductId] = useState<number>(0);
-  const [productName, setProductName] = useState('');
-  const [productUnit, setProductUnit] = useState('Pcs');
   const [producedQty, setProducedQty] = useState('');
   const [wastageQty, setWastageQty] = useState('');
   const [notes, setNotes] = useState('');
@@ -80,9 +84,10 @@ const Production = () => {
     setBatchNo(nextCodeData?.batchNo || '');
     setDate(new Date().toISOString().split('T')[0]);
     setWorkName('');
+    setProductionMode('BULK');
+    setBulkProductName('');
+    setBulkUnit('Ltr');
     setFinishedProductId(0);
-    setProductName('');
-    setProductUnit('Pcs');
     setProducedQty('');
     setWastageQty('');
     setNotes('');
@@ -110,8 +115,8 @@ const Production = () => {
         return api.patch(`/production/batches/${editingBatch.id}`, {
           date,
           workName: workName.trim(),
-          bulkProductName: productName.trim(),
-          bulkUnit: productUnit,
+          bulkProductName: bulkProductName.trim(),
+          bulkUnit,
           producedQty: parseFloat(producedQty || '0'),
           wastageQty: parseFloat(wastageQty || '0'),
           notes: notes.trim() || undefined,
@@ -128,18 +133,19 @@ const Production = () => {
         batchNo: batchNo.trim() || undefined,
         date,
         workName: workName.trim(),
-        productionMode: 'DIRECT',
-        finishedProductId,
-        bulkProductName: productName.trim(),
-        bulkUnit: productUnit,
+        productionMode,
+        bulkProductName: bulkProductName.trim(),
+        bulkUnit,
         producedQty: parseFloat(producedQty || '0'),
         wastageQty: parseFloat(wastageQty || '0'),
+        finishedProductId: productionMode === 'DIRECT' && finishedProductId > 0 ? finishedProductId : undefined,
         notes: notes.trim() || undefined,
         inputs: validInputs,
       });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['productionBatches'] });
+      queryClient.invalidateQueries({ queryKey: ['readyToPackBatches'] });
       queryClient.invalidateQueries({ queryKey: ['nextBatchCode'] });
       queryClient.invalidateQueries({ queryKey: ['rawMaterials'] });
       queryClient.invalidateQueries({ queryKey: ['products'] });
@@ -156,6 +162,7 @@ const Production = () => {
     mutationFn: (id: number) => api.delete(`/production/batches/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['productionBatches'] });
+      queryClient.invalidateQueries({ queryKey: ['readyToPackBatches'] });
       queryClient.invalidateQueries({ queryKey: ['nextBatchCode'] });
       queryClient.invalidateQueries({ queryKey: ['rawMaterials'] });
       queryClient.invalidateQueries({ queryKey: ['products'] });
@@ -174,7 +181,11 @@ const Production = () => {
       toast.error('Please enter Batch / Work Name');
       return;
     }
-    if (!finishedProductId && !editingBatch) {
+    if (productionMode === 'BULK' && !bulkProductName.trim()) {
+      toast.error('Please enter Bulk Output Name');
+      return;
+    }
+    if (productionMode === 'DIRECT' && !finishedProductId && !editingBatch) {
       toast.error('Please select a Finished Product');
       return;
     }
@@ -205,9 +216,10 @@ const Production = () => {
     setBatchNo(batch.batchNo);
     setDate(new Date(batch.date).toISOString().split('T')[0]);
     setWorkName(batch.workName || '');
+    setProductionMode(batch.productionMode === 'DIRECT' ? 'DIRECT' : 'BULK');
+    setBulkProductName(batch.finishedProduct?.name || batch.bulkProductName || '');
+    setBulkUnit(batch.finishedProduct?.unit?.shortCode || batch.bulkUnit || 'Ltr');
     setFinishedProductId(batch.finishedProductId || 0);
-    setProductName(batch.finishedProduct?.name || batch.bulkProductName || '');
-    setProductUnit(batch.finishedProduct?.unit?.shortCode || batch.bulkUnit || 'Pcs');
     setProducedQty(batch.producedQty ? String(Number(batch.producedQty)) : '');
     setWastageQty(batch.wastageQty ? String(Number(batch.wastageQty)) : '');
     setNotes(batch.notes || '');
@@ -245,12 +257,11 @@ const Production = () => {
     return sum + parseFloat(row.quantity || '0') * Number(rm?.purchaseRate || 0);
   }, 0);
   const liveProducedNum = parseFloat(producedQty || '0');
-  const liveCostPerUnit = liveProducedNum > 0 ? liveInputCost / liveProducedNum : 0;
 
   const filteredBatches = batches.filter((b: any) => {
-    const isCompleted = Number(b.producedQty || 0) > 0;
-    if (filterStatus === 'IN_PROGRESS' && isCompleted) return false;
-    if (filterStatus === 'COMPLETED' && !isCompleted) return false;
+    if (filterStatus === 'TO_PACK' && !['READY_TO_PACK', 'PARTIALLY_PACKED'].includes(b.status)) return false;
+    if (filterStatus === 'IN_PROGRESS' && b.status !== 'IN_PROGRESS') return false;
+    if (filterStatus === 'COMPLETED' && b.status !== 'COMPLETED') return false;
     if (!searchTerm) return true;
     const q = searchTerm.toLowerCase();
     return (
@@ -265,20 +276,29 @@ const Production = () => {
   return (
     <div className="absolute inset-0 bg-[#F3F4F6] flex flex-col z-10 font-sans">
       {/* Top Bar */}
-      <div className="flex items-center justify-between border-b border-gray-300 shrink-0 bg-white shadow-sm px-3 sm:px-4 py-2.5">
+      <div className="flex items-center justify-between border-b border-gray-300 shrink-0 bg-white shadow-sm px-3 sm:px-4 py-2.5 gap-2">
         <div className="flex items-center gap-2 text-[#1E3A8A]">
           <Box size={18} />
           <h1 className="text-[13px] sm:text-[14px] font-bold tracking-wider uppercase">
-            Production Entry (Multiple Raw Materials → Finished Product)
+            Production Entry
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={() => navigate('/reports/production')}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-bold border border-purple-300 text-purple-700 hover:bg-purple-50 transition-colors"
-        >
-          <FileText size={14} /> Report
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate('/reports/production')}
+            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-bold border border-purple-300 text-purple-700 hover:bg-purple-50 transition-colors"
+          >
+            <FileText size={14} /> Report
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/production/packaging')}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors"
+          >
+            <PackageCheck size={14} /> Packaging Entry <ArrowRight size={13} />
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-4 flex-1 overflow-hidden p-2 sm:p-4 relative">
@@ -328,6 +348,37 @@ const Production = () => {
             </div>
 
             <form onSubmit={handleSubmit} className="p-3.5 flex flex-col gap-3 overflow-y-auto custom-scrollbar flex-1">
+              {!editingBatch && (
+                <div className="grid grid-cols-2 gap-1.5 bg-gray-100 p-1 rounded-lg border border-gray-200">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProductionMode('BULK');
+                      setFinishedProductId(0);
+                      setBulkUnit('Ltr');
+                    }}
+                    className={`py-1.5 px-2 rounded text-[11px] font-bold transition-all ${
+                      productionMode === 'BULK'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    Bulk Output (Pack to Bottles/Boxes)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProductionMode('DIRECT')}
+                    className={`py-1.5 px-2 rounded text-[11px] font-bold transition-all ${
+                      productionMode === 'DIRECT'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    Direct Finished Product
+                  </button>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-[11px] font-bold text-[#1F2937] mb-1">Batch No</label>
@@ -364,29 +415,58 @@ const Production = () => {
                 />
               </div>
 
-              <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-3">
-                <label className="block text-[11px] font-bold text-emerald-900 mb-1">Finished Product *</label>
-                <SearchableSelect
-                  value={finishedProductId}
-                  disabled={!!editingBatch}
-                  onChange={val => {
-                    const pid = Number(val);
-                    setFinishedProductId(pid);
-                    const p = products.find((x: any) => x.id === pid);
-                    if (p) {
-                      setProductName(p.name);
-                      setProductUnit(p.unit?.shortCode || p.unit?.name || 'Pcs');
-                    } else {
-                      setProductName('');
-                      setProductUnit('Pcs');
-                    }
-                  }}
-                  options={[
-                    { label: 'Select finished product...', value: 0 },
-                    ...products.map((p: any) => ({ label: `${p.code} - ${p.name}`, value: p.id })),
-                  ]}
-                />
-              </div>
+              {productionMode === 'BULK' ? (
+                <div className="bg-blue-50/60 border border-blue-200 rounded-lg p-3">
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="col-span-2">
+                      <label className="block text-[11px] font-bold text-blue-900 mb-1">Produced Batch / Product Name *</label>
+                      <input
+                        type="text"
+                        value={bulkProductName}
+                        onChange={e => setBulkProductName(e.target.value)}
+                        placeholder="e.g. Floor Cleaner, TC"
+                        className="w-full px-2.5 py-1.5 border border-blue-200 rounded text-[13px] font-bold bg-white outline-none focus:border-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-blue-900 mb-1">Unit *</label>
+                      <select
+                        value={bulkUnit}
+                        onChange={e => setBulkUnit(e.target.value)}
+                        className="w-full px-2 py-1.5 border border-blue-200 rounded text-[13px] font-bold bg-white outline-none focus:border-blue-500"
+                      >
+                        {BULK_UNITS.map(u => (
+                          <option key={u} value={u}>{u}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-3">
+                  <label className="block text-[11px] font-bold text-emerald-900 mb-1">Finished Product *</label>
+                  <SearchableSelect
+                    value={finishedProductId}
+                    disabled={!!editingBatch}
+                    onChange={val => {
+                      const pid = Number(val);
+                      setFinishedProductId(pid);
+                      const p = products.find((x: any) => x.id === pid);
+                      if (p) {
+                        setBulkProductName(p.name);
+                        setBulkUnit(p.unit?.shortCode || p.unit?.name || 'Pcs');
+                      } else {
+                        setBulkProductName('');
+                        setBulkUnit('Pcs');
+                      }
+                    }}
+                    options={[
+                      { label: 'Select finished product...', value: 0 },
+                      ...products.map((p: any) => ({ label: `${p.code} - ${p.name}`, value: p.id })),
+                    ]}
+                  />
+                </div>
+              )}
 
               {/* Raw Material Inputs */}
               <div className="border-t border-gray-200 pt-2">
@@ -475,46 +555,67 @@ const Production = () => {
               </div>
 
               {/* Produced Output & Wastage */}
-              <div className="border-t-[3px] border-emerald-500 bg-emerald-50 p-3 rounded-lg space-y-2.5">
+              <div className={`border-t-[3px] p-3 rounded-lg space-y-2.5 ${editingBatch ? 'border-emerald-500 bg-emerald-50' : 'border-gray-300 bg-gray-50'}`}>
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[11px] font-black text-emerald-900 mb-1 uppercase">
-                      Produced Qty ({productUnit})
+                    <label className={`block text-[11px] font-black mb-1 uppercase ${editingBatch ? 'text-emerald-900' : 'text-gray-500'}`}>
+                      Produced Qty ({bulkUnit})
                     </label>
                     <input
                       type="number"
                       step="any"
                       min="0"
-                      value={producedQty}
+                      disabled={!editingBatch}
+                      value={editingBatch ? producedQty : '0'}
                       onChange={e => setProducedQty(e.target.value)}
-                      placeholder="0"
-                      className="w-full px-3 py-1.5 border-2 border-emerald-500 bg-white rounded-md text-[16px] text-right font-black text-emerald-900 outline-none focus:ring-2 focus:ring-emerald-400"
+                      placeholder="e.g. 3000"
+                      className={`w-full px-3 py-1.5 rounded-md text-[16px] text-right font-black outline-none ${
+                        editingBatch
+                          ? 'border-2 border-emerald-500 bg-white text-emerald-900 focus:ring-2 focus:ring-emerald-400'
+                          : 'border border-gray-300 bg-gray-100 text-gray-500 cursor-not-allowed'
+                      }`}
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-gray-700 mb-1 uppercase">
-                      Wastage / Loss ({productUnit})
+                    <label className={`block text-[11px] font-bold mb-1 uppercase ${editingBatch ? 'text-gray-700' : 'text-gray-500'}`}>
+                      Wastage / Loss ({bulkUnit})
                     </label>
                     <input
                       type="number"
                       step="any"
                       min="0"
-                      value={wastageQty}
+                      disabled={!editingBatch}
+                      value={editingBatch ? wastageQty : '0'}
                       onChange={e => setWastageQty(e.target.value)}
                       placeholder="0"
-                      className="w-full px-3 py-1.5 border border-gray-300 bg-white rounded-md text-[14px] text-right font-bold text-orange-700 outline-none focus:border-orange-500"
+                      className={`w-full px-3 py-1.5 rounded-md text-[14px] text-right font-bold outline-none ${
+                        editingBatch
+                          ? 'border border-gray-300 bg-white text-orange-700 focus:border-orange-500'
+                          : 'border border-gray-300 bg-gray-100 text-gray-500 cursor-not-allowed'
+                      }`}
                     />
                   </div>
                 </div>
-                <p className="text-[11px] text-emerald-800">
-                  {liveProducedNum > 0
-                    ? `Adds ${liveProducedNum} ${productUnit} directly to Finished Product stock.`
-                    : 'Leave Produced Qty at 0 to save as "In Progress" and enter final yield later.'}
+                <p className={`text-[11px] ${editingBatch ? 'text-emerald-800' : 'text-gray-600'}`}>
+                  {!editingBatch
+                    ? 'Saves as "In Progress" first. Click Edit on the batch later to enter Produced Qty & Wastage.'
+                    : liveProducedNum > 0
+                      ? productionMode === 'BULK'
+                        ? `Ready to pack ${liveProducedNum} ${bulkUnit} into bottles & boxes in Packaging Entry.`
+                        : `Adds ${liveProducedNum} ${bulkUnit} directly to Finished Product stock.`
+                      : 'Enter final Produced Qty and Wastage for this batch.'}
                 </p>
                 {!editingBatch && (
-                  <div className="flex justify-between text-[11px] font-bold pt-1 border-t border-emerald-200 text-emerald-900">
+                  <div className="flex justify-between text-[11px] font-bold pt-1 border-t border-gray-200 text-gray-700">
                     <span>Raw Material Cost: {formatCurrency(liveInputCost)}</span>
-                    {liveProducedNum > 0 && <span>Cost / {productUnit}: {formatCurrency(liveCostPerUnit)}</span>}
+                  </div>
+                )}
+                {editingBatch && (
+                  <div className="flex justify-between text-[11px] font-bold pt-1 border-t border-emerald-200 text-emerald-900">
+                    <span>Raw Material Cost: {formatCurrency(Number(editingBatch.totalMaterialCost || 0))}</span>
+                    {liveProducedNum > 0 && (
+                      <span>Cost / {bulkUnit}: {formatCurrency(Number(editingBatch.totalMaterialCost || 0) / liveProducedNum)}</span>
+                    )}
                   </div>
                 )}
               </div>
@@ -594,6 +695,7 @@ const Production = () => {
               <div className="flex bg-gray-100 p-0.5 rounded border border-gray-300 text-[11px] font-bold">
                 {[
                   { id: 'ALL', label: 'All' },
+                  { id: 'TO_PACK', label: 'Ready to Pack' },
                   { id: 'IN_PROGRESS', label: 'In Progress' },
                   { id: 'COMPLETED', label: 'Completed' },
                 ].map(tab => (
@@ -630,10 +732,11 @@ const Production = () => {
               </div>
             ) : (
               filteredBatches.map((b: any) => {
+                const badge = STATUS_BADGE[b.status] || STATUS_BADGE.IN_PROGRESS;
                 const produced = Number(b.producedQty || 0);
-                const wastage = Number(b.wastageQty || 0);
-                const statusKey = produced > 0 ? 'COMPLETED' : 'IN_PROGRESS';
-                const badge = STATUS_BADGE[statusKey];
+                const packaged = Number(b.packagedQty || 0);
+                const remaining = Number(b.remainingQty || 0);
+                const pct = produced > 0 ? Math.min(100, Math.round(((produced - remaining) / produced) * 100)) : 0;
                 const displayProductName = b.finishedProduct?.name || b.bulkProductName;
                 const unitLabel = b.finishedProduct?.unit?.shortCode || b.bulkUnit || '';
 
@@ -649,6 +752,11 @@ const Production = () => {
                           <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${badge.cls}`}>
                             {badge.label}
                           </span>
+                          {b.productionMode === 'DIRECT' && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
+                              Direct
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-gray-500 mt-1">
                           {b.workName} • {new Date(b.date).toLocaleDateString('en-GB')} • {b.inputs?.length || 0} Raw Materials • Cost: <b className="text-gray-800">{formatCurrency(b.totalMaterialCost)}</b>
@@ -656,6 +764,15 @@ const Production = () => {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
+                        {b.productionMode === 'BULK' && remaining > 0.001 && (
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/production/packaging?batchId=${b.id}`)}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 shadow-xs transition-colors"
+                          >
+                            <PackageCheck size={13} /> Pack Now
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setViewingBatch(b)}
@@ -672,14 +789,16 @@ const Production = () => {
                         >
                           <Edit size={14} />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setItemToDelete(b)}
-                          className="text-red-600 border border-red-200 bg-red-50 hover:bg-red-600 hover:text-white p-1.5 rounded-lg transition-colors"
-                          title="Delete Batch"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        {(!b.packagingEntries || b.packagingEntries.length === 0) && (
+                          <button
+                            type="button"
+                            onClick={() => setItemToDelete(b)}
+                            className="text-red-600 border border-red-200 bg-red-50 hover:bg-red-600 hover:text-white p-1.5 rounded-lg transition-colors"
+                            title="Delete Batch"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -692,17 +811,29 @@ const Production = () => {
                       ))}
                     </div>
 
-                    {/* Produced Summary */}
-                    <div className="mt-3 pt-2 border-t border-gray-100 flex flex-wrap justify-between items-center text-xs">
-                      <span className="font-bold text-gray-700">
-                        Produced Qty: <span className="text-emerald-700">{produced} {unitLabel}</span>
-                      </span>
-                      {wastage > 0 && (
-                        <span className="font-bold text-orange-600">
-                          Wastage: {wastage} {unitLabel}
+                    {b.productionMode === 'BULK' ? (
+                      <div className="mt-3 pt-2.5 border-t border-gray-100">
+                        <div className="flex flex-wrap justify-between items-center text-xs mb-1">
+                          <span className="font-bold text-gray-700">
+                            Produced: <span className="text-blue-700">{produced} {unitLabel}</span> • Packaged: <span className="text-emerald-700">{packaged} {unitLabel}</span>
+                          </span>
+                          <span className={`font-black ${remaining > 0 ? 'text-amber-600' : 'text-emerald-700'}`}>
+                            {remaining > 0 ? `Remaining: ${remaining} ${unitLabel}` : 'Fully Packaged'}
+                          </span>
+                        </div>
+                        {produced > 0 && (
+                          <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                            <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="mt-3 pt-2 border-t border-gray-100 flex flex-wrap justify-between items-center text-xs">
+                        <span className="font-bold text-gray-700">
+                          Produced Qty: <span className="text-emerald-700">{produced} {unitLabel}</span>
                         </span>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 );
               })
@@ -733,6 +864,7 @@ const Production = () => {
           isOpen={!!viewingBatch}
           onClose={() => setViewingBatch(null)}
           batch={viewingBatch}
+          onPackNow={b => navigate(`/production/packaging?batchId=${b.id}`)}
         />
 
         <LeaveConfirmModal
