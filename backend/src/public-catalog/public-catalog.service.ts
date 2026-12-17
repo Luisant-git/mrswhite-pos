@@ -1,24 +1,27 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { TransactionType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreatePublicOrderDto } from './dto/create-public-order.dto';
+import { CreatePublicOrderDto, RegisterPublicCustomerDto } from './dto/create-public-order.dto';
 
 @Injectable()
 export class PublicCatalogService {
   constructor(private prisma: PrismaService) {}
 
-  private async findCustomerByPhone(txOrPrisma: any, rawPhone: string) {
+  private normalizePhone(rawPhone: string): { trimmed: string; digits: string; tailDigits: string } {
     const trimmed = (rawPhone || '').trim();
     const digits = trimmed.replace(/\D/g, '');
     if (digits.length < 7) {
       throw new BadRequestException('Please enter a valid phone number.');
     }
     if (/^0+$/.test(digits)) {
-      throw new BadRequestException('Please enter your registered phone number.');
+      throw new BadRequestException('Please enter your phone number.');
     }
-
     const tailDigits = digits.length >= 10 ? digits.slice(-10) : digits;
-    const customer = await txOrPrisma.customer.findFirst({
+    return { trimmed, digits, tailDigits };
+  }
+
+  private async findOptionalCustomerByPhone(txOrPrisma: any, rawPhone: string) {
+    const { trimmed, digits, tailDigits } = this.normalizePhone(rawPhone);
+    return txOrPrisma.customer.findFirst({
       where: {
         OR: [
           { phone: trimmed },
@@ -30,10 +33,13 @@ export class PublicCatalogService {
         productRates: true,
       },
     });
+  }
 
+  private async findCustomerByPhone(txOrPrisma: any, rawPhone: string) {
+    const customer = await this.findOptionalCustomerByPhone(txOrPrisma, rawPhone);
     if (!customer) {
       throw new NotFoundException(
-        'Phone number not found in Customer Master. Please contact the store to register your number.',
+        'Phone number not found. Please enter your Customer Name and Shop Name to register.',
       );
     }
     return customer;
@@ -55,11 +61,71 @@ export class PublicCatalogService {
     return {
       id: customer.id,
       name: customer.name,
+      contactPerson: customer.contactPerson,
       phone: customer.phone,
       address: customer.address,
       state: customer.state,
       gstNumber: customer.gstNumber,
       customRates,
+    };
+  }
+
+  async registerCustomer(dto: RegisterPublicCustomerDto) {
+    const { trimmed } = this.normalizePhone(dto.phone);
+    const customerName = (dto.customerName || '').trim();
+    const shopName = (dto.shopName || '').trim();
+
+    if (!customerName) {
+      throw new BadRequestException('Customer Name is required.');
+    }
+    if (!shopName) {
+      throw new BadRequestException('Shop Name is required.');
+    }
+
+    const existing = await this.findOptionalCustomerByPhone(this.prisma, trimmed);
+    if (existing) {
+      const settings = await this.prisma.settings.findFirst({
+        select: { enableCustomerWiseRate: true },
+      });
+      const customRates: Record<number, number> = {};
+      if (settings?.enableCustomerWiseRate && Array.isArray(existing.productRates)) {
+        for (const cr of existing.productRates) {
+          if (Number(cr.rate) > 0) {
+            customRates[Number(cr.productId)] = Number(cr.rate);
+          }
+        }
+      }
+      return {
+        id: existing.id,
+        name: existing.name,
+        contactPerson: existing.contactPerson,
+        phone: existing.phone,
+        address: existing.address,
+        state: existing.state,
+        gstNumber: existing.gstNumber,
+        customRates,
+        alreadyRegistered: true,
+      };
+    }
+
+    const created = await this.prisma.customer.create({
+      data: {
+        name: shopName,
+        contactPerson: customerName,
+        phone: trimmed,
+      },
+    });
+
+    return {
+      id: created.id,
+      name: created.name,
+      contactPerson: created.contactPerson,
+      phone: created.phone,
+      address: created.address,
+      state: created.state,
+      gstNumber: created.gstNumber,
+      customRates: {},
+      alreadyRegistered: false,
     };
   }
 
@@ -135,6 +201,7 @@ export class PublicCatalogService {
         ? {
             id: customer.id,
             name: customer.name,
+            contactPerson: customer.contactPerson,
             phone: customer.phone,
             address: customer.address,
             state: customer.state,
@@ -192,8 +259,30 @@ export class PublicCatalogService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      // Strictly verify customer against Customer Master by phone number
-      const customer = await this.findCustomerByPhone(tx, dto.customerPhone);
+      const { trimmed: trimmedPhone } = this.normalizePhone(dto.customerPhone);
+      let customer = await this.findOptionalCustomerByPhone(tx, trimmedPhone);
+
+      if (!customer) {
+        const customerName = (dto.customerName || '').trim();
+        const shopName = (dto.shopName || '').trim();
+        if (!customerName || !shopName) {
+          throw new NotFoundException(
+            'New customer detected. Please enter Customer Name and Shop Name to register and place order.',
+          );
+        }
+        const createdCustomer = await tx.customer.create({
+          data: {
+            name: shopName,
+            contactPerson: customerName,
+            phone: trimmedPhone,
+          },
+          include: {
+            productRates: true,
+          },
+        });
+        customer = createdCustomer;
+      }
+
       const settings = await tx.settings.findFirst({
         select: { enableCustomerWiseRate: true },
       });
@@ -217,18 +306,11 @@ export class PublicCatalogService {
       let subtotal = 0;
       const orderItemsData: any[] = [];
 
+      // Retail bulk catalog orders do NOT restrict or deduct stock on order placement
       for (const [pid, qty] of qtyByProduct.entries()) {
         const prod = productMap.get(pid);
         if (!prod) {
           throw new BadRequestException(`Product #${pid} was not found.`);
-        }
-        const available = Number(prod.currentStock || 0);
-        if (available < qty) {
-          throw new BadRequestException(
-            available <= 0
-              ? `"${prod.name}" is out of stock.`
-              : `Only ${available} ${prod.unit?.shortCode || ''} available for "${prod.name}".`,
-          );
         }
         const customRate = rateMap.get(prod.id);
         const rate = customRate !== undefined ? customRate : Number(prod.sellingRate || 0);
@@ -262,20 +344,23 @@ export class PublicCatalogService {
       const orderNo = await this.resolveCatalogOrderNo(tx);
       const now = new Date();
       const grandTotal = Number(subtotal.toFixed(2));
+      const displayCustomerName = customer.contactPerson
+        ? `${customer.name} (${customer.contactPerson})`
+        : customer.name;
 
       const order = await tx.order.create({
         data: {
           orderNo,
           date: now,
           customerId: customer.id,
-          customerName: customer.name,
+          customerName: displayCustomerName,
           customerPhone: customer.phone,
           userId: defaultUser.id,
           paymentModeId: fallbackMode?.id || null,
           orderType: 'SALE',
           orderSource: 'CATALOG',
           status: 'Pending',
-          stockDeducted: true,
+          stockDeducted: false,
           subtotal: grandTotal,
           discount: 0,
           tax: 0,
@@ -294,29 +379,13 @@ export class PublicCatalogService {
         },
       });
 
-      for (const [pid, qty] of qtyByProduct.entries()) {
-        const updatedProduct = await tx.product.update({
-          where: { id: pid },
-          data: { currentStock: { decrement: qty } },
-        });
-        await tx.stockTransaction.create({
-          data: {
-            date: now,
-            productId: pid,
-            type: TransactionType.ORDER,
-            quantityIn: 0,
-            quantityOut: qty,
-            balance: updatedProduct.currentStock,
-            reference: order.orderNo,
-          },
-        });
-      }
-
       return {
         id: order.id,
         orderNo: order.orderNo,
         date: order.date,
         customerName: order.customerName,
+        shopName: customer.name,
+        contactPerson: customer.contactPerson || '',
         customerPhone: order.customerPhone,
         grandTotal: Number(order.grandTotal),
         items: order.items.map((it) => ({

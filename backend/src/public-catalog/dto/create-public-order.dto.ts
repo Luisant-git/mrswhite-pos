@@ -21,10 +21,32 @@ export class PublicOrderItemDto {
   quantity: number;
 }
 
+export class RegisterPublicCustomerDto {
+  @IsString()
+  @IsNotEmpty()
+  phone: string;
+
+  @IsString()
+  @IsNotEmpty()
+  customerName: string;
+
+  @IsString()
+  @IsNotEmpty()
+  shopName: string;
+}
+
 export class CreatePublicOrderDto {
   @IsString()
   @IsNotEmpty()
   customerPhone: string;
+
+  @IsString()
+  @IsOptional()
+  customerName?: string;
+
+  @IsString()
+  @IsOptional()
+  shopName?: string;
 
   @IsString()
   @IsOptional()

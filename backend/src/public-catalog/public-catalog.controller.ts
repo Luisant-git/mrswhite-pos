@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
 import { PublicCatalogService } from './public-catalog.service';
-import { CreatePublicOrderDto } from './dto/create-public-order.dto';
+import { CreatePublicOrderDto, RegisterPublicCustomerDto } from './dto/create-public-order.dto';
 
 @Controller('public/catalog')
 export class PublicCatalogController {
@@ -14,6 +14,11 @@ export class PublicCatalogController {
   @Get('verify-customer')
   verifyCustomer(@Query('phone') phone: string) {
     return this.publicCatalogService.verifyCustomer(phone);
+  }
+
+  @Post('register-customer')
+  registerCustomer(@Body() dto: RegisterPublicCustomerDto) {
+    return this.publicCatalogService.registerCustomer(dto);
   }
 
   @Post('orders')

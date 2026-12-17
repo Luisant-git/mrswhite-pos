@@ -26,14 +26,18 @@ const CustomerCatalog = () => {
     return localStorage.getItem(STORAGE_PHONE_KEY) || '';
   });
   const [phoneInput, setPhoneInput] = useState(verifiedPhone);
+  const [regCustomerName, setRegCustomerName] = useState('');
+  const [regShopName, setRegShopName] = useState('');
+  const [needsRegistration, setNeedsRegistration] = useState(false);
+  const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [verifyError, setVerifyError] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
+  const [isRegistering, setIsRegistering] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedBrand, setSelectedBrand] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'name' | 'price_asc' | 'price_desc'>('name');
-  const [onlyInStock, setOnlyInStock] = useState(false);
 
   // Store productId -> quantity so customer-wise prices update dynamically on phone verification
   const [cartQtyMap, setCartQtyMap] = useState<Record<number, number>>({});
@@ -113,14 +117,24 @@ const CustomerCatalog = () => {
       localStorage.setItem(STORAGE_PHONE_KEY, resolvedPhone);
       setVerifiedPhone(resolvedPhone);
       setPhoneInput(resolvedPhone);
+      setNeedsRegistration(false);
+      setIsRegisterModalOpen(false);
       if (!silentSuccess) {
-        toast.success(`Customer verified: ${res.data.name}`);
+        toast.success(`Welcome back, ${res.data.name}!`);
       }
       return resolvedPhone;
     } catch (err: any) {
+      if (err?.response?.status === 404) {
+        setNeedsRegistration(true);
+        setVerifyError('');
+        if (!silentSuccess) {
+          toast('New retail customer — please enter your Name and Shop Name.');
+        }
+        return null;
+      }
       setVerifyError(
         err?.response?.data?.message ||
-          'Phone number not found in Customer Master. Please contact the store.',
+          'Unable to verify phone number. Please check and try again.',
       );
       return null;
     } finally {
@@ -128,10 +142,59 @@ const CustomerCatalog = () => {
     }
   };
 
+  const registerRetailCustomer = async (): Promise<string | null> => {
+    const trimmedPhone = phoneInput.trim();
+    const digits = trimmedPhone.replace(/\D/g, '');
+    if (digits.length < 7 || /^0+$/.test(digits)) {
+      setVerifyError('Please enter a valid phone number.');
+      return null;
+    }
+    if (!regCustomerName.trim()) {
+      setVerifyError('Please enter Customer Name.');
+      return null;
+    }
+    if (!regShopName.trim()) {
+      setVerifyError('Please enter Shop Name.');
+      return null;
+    }
+
+    setVerifyError('');
+    setIsRegistering(true);
+    try {
+      const res = await publicApi.post('/public/catalog/register-customer', {
+        phone: trimmedPhone,
+        customerName: regCustomerName.trim(),
+        shopName: regShopName.trim(),
+      });
+      const resolvedPhone = res.data.phone || trimmedPhone;
+      localStorage.setItem(STORAGE_PHONE_KEY, resolvedPhone);
+      setVerifiedPhone(resolvedPhone);
+      setPhoneInput(resolvedPhone);
+      setNeedsRegistration(false);
+      setIsRegisterModalOpen(false);
+      setRegCustomerName('');
+      setRegShopName('');
+      toast.success(
+        res.data.alreadyRegistered
+          ? `Welcome back, ${res.data.name}!`
+          : `Registered ${res.data.name} successfully!`,
+      );
+      return resolvedPhone;
+    } catch (err: any) {
+      setVerifyError(err?.response?.data?.message || 'Registration failed. Please try again.');
+      return null;
+    } finally {
+      setIsRegistering(false);
+    }
+  };
+
   const handleSwitchCustomer = () => {
     localStorage.removeItem(STORAGE_PHONE_KEY);
     setVerifiedPhone('');
     setPhoneInput('');
+    setRegCustomerName('');
+    setRegShopName('');
+    setNeedsRegistration(false);
     setVerifyError('');
   };
 
@@ -149,7 +212,6 @@ const CustomerCatalog = () => {
     const list = products.filter((p) => {
       if (selectedCategory !== 'ALL' && String(p.categoryId || '') !== selectedCategory) return false;
       if (selectedBrand !== 'ALL' && String(p.brandId || '') !== selectedBrand) return false;
-      if (onlyInStock && Number(p.currentStock || 0) <= 0) return false;
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
         const match =
@@ -167,7 +229,7 @@ const CustomerCatalog = () => {
       if (sortBy === 'price_desc') return Number(b.sellingRate) - Number(a.sellingRate);
       return (a.name || '').localeCompare(b.name || '');
     });
-  }, [products, selectedCategory, selectedBrand, onlyInStock, searchTerm, sortBy]);
+  }, [products, selectedCategory, selectedBrand, searchTerm, sortBy]);
 
   const cartItems = useMemo(() => {
     return Object.entries(cartQtyMap)
@@ -185,12 +247,8 @@ const CustomerCatalog = () => {
     0,
   );
 
+  // No stock restriction: retail customers can order any bulk quantity
   const setProductQuantity = (product: any, targetQty: number) => {
-    const stock = Number(product.currentStock || 0);
-    if (stock <= 0) {
-      toast.error('This product is currently out of stock.');
-      return;
-    }
     const cleanQty = Math.floor(Number(targetQty) || 0);
     if (cleanQty <= 0) {
       setCartQtyMap((prev) => {
@@ -205,12 +263,6 @@ const CustomerCatalog = () => {
       });
       return;
     }
-    if (cleanQty > stock) {
-      toast.error(`Only ${stock} ${product.unit?.shortCode || ''} available.`);
-      setCartQtyMap((prev) => ({ ...prev, [product.id]: stock }));
-      setQtyDrafts((prev) => ({ ...prev, [product.id]: String(stock) }));
-      return;
-    }
     setCartQtyMap((prev) => ({ ...prev, [product.id]: cleanQty }));
     setQtyDrafts((prev) => ({ ...prev, [product.id]: String(cleanQty) }));
   };
@@ -220,14 +272,7 @@ const CustomerCatalog = () => {
     if (rawVal === '') return;
     const parsed = parseInt(rawVal, 10);
     if (!isNaN(parsed) && parsed > 0) {
-      const stock = Number(product.currentStock || 0);
-      if (parsed > stock) {
-        toast.error(`Maximum available stock is ${stock}.`);
-        setCartQtyMap((prev) => ({ ...prev, [product.id]: stock }));
-        setQtyDrafts((prev) => ({ ...prev, [product.id]: String(stock) }));
-      } else {
-        setCartQtyMap((prev) => ({ ...prev, [product.id]: parsed }));
-      }
+      setCartQtyMap((prev) => ({ ...prev, [product.id]: parsed }));
     }
   };
 
@@ -243,9 +288,11 @@ const CustomerCatalog = () => {
   };
 
   const placeOrderMutation = useMutation({
-    mutationFn: async (phoneToOrder: string) => {
+    mutationFn: async (params: { phone: string; customerName?: string; shopName?: string }) => {
       const payload = {
-        customerPhone: phoneToOrder,
+        customerPhone: params.phone,
+        ...(params.customerName ? { customerName: params.customerName } : {}),
+        ...(params.shopName ? { shopName: params.shopName } : {}),
         items: cartItems.map((it) => ({
           productId: it.product.id,
           quantity: it.quantity,
@@ -254,15 +301,26 @@ const CustomerCatalog = () => {
       const res = await publicApi.post('/public/catalog/orders', payload);
       return res.data;
     },
-    onSuccess: (order) => {
+    onSuccess: (order, vars) => {
       setConfirmedOrder(order);
       setCartQtyMap({});
       setQtyDrafts({});
       setIsCartOpen(false);
-      queryClient.invalidateQueries({ queryKey: ['publicCatalog', verifiedPhone] });
+      if (vars.phone && !verifiedPhone) {
+        localStorage.setItem(STORAGE_PHONE_KEY, vars.phone);
+        setVerifiedPhone(vars.phone);
+        setPhoneInput(vars.phone);
+      }
+      setNeedsRegistration(false);
+      setRegCustomerName('');
+      setRegShopName('');
+      queryClient.invalidateQueries({ queryKey: ['publicCatalog'] });
       toast.success(`Order ${order.orderNo} placed successfully!`);
     },
     onError: (err: any) => {
+      if (err?.response?.status === 404) {
+        setNeedsRegistration(true);
+      }
       toast.error(err?.response?.data?.message || 'Could not place order. Please try again.');
     },
   });
@@ -274,13 +332,38 @@ const CustomerCatalog = () => {
       return;
     }
 
-    let phoneForOrder = customer?.phone || verifiedPhone;
-    if (!customer) {
-      const resolved = await verifyPhoneNumber(phoneInput, true);
-      if (!resolved) return;
-      phoneForOrder = resolved;
+    if (customer) {
+      placeOrderMutation.mutate({ phone: customer.phone });
+      return;
     }
-    placeOrderMutation.mutate(phoneForOrder);
+
+    if (needsRegistration) {
+      const trimmedPhone = phoneInput.trim();
+      const digits = trimmedPhone.replace(/\D/g, '');
+      if (digits.length < 7 || /^0+$/.test(digits)) {
+        setVerifyError('Please enter a valid phone number.');
+        return;
+      }
+      if (!regCustomerName.trim()) {
+        setVerifyError('Please enter Customer Name.');
+        return;
+      }
+      if (!regShopName.trim()) {
+        setVerifyError('Please enter Shop Name.');
+        return;
+      }
+      setVerifyError('');
+      placeOrderMutation.mutate({
+        phone: trimmedPhone,
+        customerName: regCustomerName.trim(),
+        shopName: regShopName.trim(),
+      });
+      return;
+    }
+
+    const resolved = await verifyPhoneNumber(phoneInput, true);
+    if (!resolved) return;
+    placeOrderMutation.mutate({ phone: resolved });
   };
 
   return (
@@ -306,8 +389,10 @@ const CustomerCatalog = () => {
               </h1>
               <div className="flex items-center gap-2.5 text-[11px] text-slate-500">
                 {customer ? (
-                  <span className="truncate flex items-center gap-1 font-bold text-emerald-700 max-w-[180px] sm:max-w-xs">
-                    <UserCheck size={11} className="shrink-0" /> {customer.name} ({customer.phone})
+                  <span className="truncate flex items-center gap-1 font-bold text-emerald-700 max-w-[200px] sm:max-w-xs">
+                    <UserCheck size={11} className="shrink-0" />
+                    {customer.name}
+                    {customer.contactPerson ? ` (${customer.contactPerson})` : ''} • {customer.phone}
                   </span>
                 ) : (
                   <>
@@ -329,6 +414,25 @@ const CustomerCatalog = () => {
           </div>
 
           <div className="flex items-center gap-2 sm:order-last shrink-0">
+            {!customer ? (
+              <button
+                type="button"
+                onClick={() => setIsRegisterModalOpen(true)}
+                className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2.5 sm:px-3 py-2 rounded-xl font-bold text-xs flex items-center gap-1 transition-colors"
+              >
+                <UserCheck size={14} />
+                <span className="hidden sm:inline">Retailer Login / Register</span>
+                <span className="sm:hidden">Retailer</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSwitchCustomer}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-2 rounded-xl font-bold text-xs transition-colors hidden sm:inline-flex"
+              >
+                Switch Shop
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setIsCartOpen(true)}
@@ -374,15 +478,15 @@ const CustomerCatalog = () => {
         <div className="bg-gradient-to-r from-[#1E3A8A] via-[#2563EB] to-[#0EA5E9] text-white rounded-2xl p-3.5 sm:p-6 mb-4 shadow-md flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1 bg-white/15 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold mb-1.5">
-              <Sparkles size={11} /> {customer ? `Welcome, ${customer.name}` : 'Online Product Catalog'}
+              <Sparkles size={11} /> {customer ? `Welcome, ${customer.name}` : 'Retailer Bulk Order Catalog'}
             </div>
             <h2 className="text-base sm:text-2xl font-black tracking-tight leading-snug">
-              Browse & Order Easily
+              Bulk Wholesale & Retail Ordering
             </h2>
             <p className="text-[11px] sm:text-sm text-blue-100 mt-0.5 line-clamp-2">
               {customer
-                ? `Showing rates for ${customer.name} (${customer.phone}).`
-                : 'Add items to cart and verify your registered phone number at checkout.'}
+                ? `Ordering for ${customer.name}${customer.contactPerson ? ` (${customer.contactPerson})` : ''} • ${customer.phone}`
+                : 'Order any quantity in bulk. Enter your phone number (or register your shop) at checkout.'}
             </p>
           </div>
           <div className="bg-white/15 backdrop-blur-xs rounded-xl px-3 sm:px-4 py-2 text-center shrink-0">
@@ -456,18 +560,9 @@ const CustomerCatalog = () => {
               <span className="text-[11px] font-bold text-slate-500">
                 Showing {filteredProducts.length} {filteredProducts.length === 1 ? 'product' : 'products'}
               </span>
-              <button
-                type="button"
-                onClick={() => setOnlyInStock(!onlyInStock)}
-                className={`h-8 px-3 rounded-lg text-xs font-bold border flex items-center gap-1.5 transition-colors ${
-                  onlyInStock
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                <span className={`w-2 h-2 rounded-full ${onlyInStock ? 'bg-white' : 'bg-emerald-500'}`} />
-                In Stock Only
-              </button>
+              <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                Bulk Orders Open
+              </span>
             </div>
           </div>
         </div>
@@ -505,7 +600,6 @@ const CustomerCatalog = () => {
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
             {filteredProducts.map((product) => {
               const imgUrl = resolveProductImageUrl(product.imageUrl);
-              const stock = Number(product.currentStock || 0);
               const inCart = cartQtyMap[product.id] || 0;
               const sellingRate = Number(product.sellingRate || 0);
               const mrp = Number(product.mrp || 0);
@@ -543,16 +637,6 @@ const CustomerCatalog = () => {
                     ) : hasDiscount && discountPct > 0 ? (
                       <span className="absolute top-2.5 left-2.5 bg-rose-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-xs">
                         {discountPct}% OFF
-                      </span>
-                    ) : null}
-
-                    {stock <= 0 ? (
-                      <span className="absolute top-2.5 right-2.5 bg-slate-800/85 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
-                        Out of Stock
-                      </span>
-                    ) : stock <= 5 ? (
-                      <span className="absolute top-2.5 right-2.5 bg-amber-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
-                        Only {stock} left
                       </span>
                     ) : null}
                   </div>
@@ -612,7 +696,6 @@ const CustomerCatalog = () => {
                           <input
                             type="number"
                             min="1"
-                            max={stock}
                             value={qtyDrafts[product.id] ?? String(inCart)}
                             onChange={(e) => handleManualQtyChange(product, e.target.value)}
                             onBlur={() => handleManualQtyBlur(product)}
@@ -622,8 +705,7 @@ const CustomerCatalog = () => {
                           <button
                             type="button"
                             onClick={() => setProductQuantity(product, inCart + 1)}
-                            disabled={inCart >= stock}
-                            className="w-8 h-8 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 flex items-center justify-center shadow-xs transition-colors shrink-0"
+                            className="w-8 h-8 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 flex items-center justify-center shadow-xs transition-colors shrink-0"
                           >
                             <Plus size={14} />
                           </button>
@@ -631,16 +713,11 @@ const CustomerCatalog = () => {
                       ) : (
                         <button
                           type="button"
-                          disabled={stock <= 0}
                           onClick={() => setProductQuantity(product, 1)}
-                          className={`w-full py-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors ${
-                            stock <= 0
-                              ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                              : 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs'
-                          }`}
+                          className="w-full py-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors bg-blue-600 hover:bg-blue-700 text-white shadow-xs"
                         >
                           <ShoppingCart size={14} />
-                          {stock <= 0 ? 'Out of Stock' : 'Add to Cart'}
+                          Add to Cart
                         </button>
                       )}
                     </div>
@@ -726,74 +803,55 @@ const CustomerCatalog = () => {
                     </span>
                   )}
                 </div>
-                <span
-                  className={`text-xs font-bold px-2.5 py-1 rounded-full ${
-                    Number(previewProduct.currentStock) > 0
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : 'bg-red-50 text-red-600'
-                  }`}
-                >
-                  {Number(previewProduct.currentStock) > 0
-                    ? `In Stock (${previewProduct.currentStock} ${previewProduct.unit?.shortCode || ''})`
-                    : 'Out of Stock'}
+                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">
+                  Bulk Order Available
                 </span>
               </div>
 
-              {Number(previewProduct.currentStock) > 0 && (
-                <div className="flex items-center gap-2 pt-1">
-                  <span className="text-xs font-bold text-slate-600">Quantity:</span>
-                  <div className="flex items-center gap-1.5 bg-slate-100 rounded-xl p-1 flex-1 max-w-[160px]">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPreviewQty((q) => String(Math.max(1, (parseInt(q || '1', 10) || 1) - 1)))
-                      }
-                      className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center font-bold"
-                    >
-                      <Minus size={14} />
-                    </button>
-                    <input
-                      type="number"
-                      min="1"
-                      max={Number(previewProduct.currentStock)}
-                      value={previewQty}
-                      onChange={(e) => setPreviewQty(e.target.value)}
-                      onFocus={(e) => e.target.select()}
-                      className="w-full text-center font-black text-sm bg-white border border-slate-200 rounded-lg py-1 outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPreviewQty((q) =>
-                          String(
-                            Math.min(
-                              Number(previewProduct.currentStock),
-                              (parseInt(q || '1', 10) || 1) + 1,
-                            ),
-                          ),
-                        )
-                      }
-                      className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center font-bold"
-                    >
-                      <Plus size={14} />
-                    </button>
-                  </div>
+              <div className="flex items-center gap-2 pt-1">
+                <span className="text-xs font-bold text-slate-600">Quantity:</span>
+                <div className="flex items-center gap-1.5 bg-slate-100 rounded-xl p-1 flex-1 max-w-[180px]">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreviewQty((q) => String(Math.max(1, (parseInt(q || '1', 10) || 1) - 1)))
+                    }
+                    className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center font-bold"
+                  >
+                    <Minus size={14} />
+                  </button>
+                  <input
+                    type="number"
+                    min="1"
+                    value={previewQty}
+                    onChange={(e) => setPreviewQty(e.target.value)}
+                    onFocus={(e) => e.target.select()}
+                    className="w-full text-center font-black text-sm bg-white border border-slate-200 rounded-lg py-1 outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreviewQty((q) => String((parseInt(q || '1', 10) || 1) + 1))
+                    }
+                    className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center font-bold"
+                  >
+                    <Plus size={14} />
+                  </button>
                 </div>
-              )}
+              </div>
 
               <button
                 type="button"
-                disabled={Number(previewProduct.currentStock) <= 0}
                 onClick={() => {
                   const qtyNum = Math.max(1, parseInt(previewQty || '1', 10) || 1);
                   setProductQuantity(previewProduct, qtyNum);
                   setPreviewProduct(null);
                   setIsCartOpen(true);
                 }}
-                className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold text-sm flex items-center justify-center gap-2"
+                className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2"
               >
                 <ShoppingCart size={16} />
-                {Number(previewProduct.currentStock) <= 0 ? 'Out of Stock' : 'Add to Cart & Order'}
+                Add to Cart & Order
               </button>
             </div>
           </div>
@@ -837,7 +895,6 @@ const CustomerCatalog = () => {
               ) : (
                 cartItems.map(({ product, quantity }) => {
                   const imgUrl = resolveProductImageUrl(product.imageUrl);
-                  const stock = Number(product.currentStock || 0);
                   return (
                     <div
                       key={product.id}
@@ -874,18 +931,16 @@ const CustomerCatalog = () => {
                           <input
                             type="number"
                             min="1"
-                            max={stock}
                             value={qtyDrafts[product.id] ?? String(quantity)}
                             onChange={(e) => handleManualQtyChange(product, e.target.value)}
                             onBlur={() => handleManualQtyBlur(product)}
                             onFocus={(e) => e.target.select()}
-                            className="w-14 text-center font-black text-xs border border-slate-300 rounded-lg py-1 outline-none focus:border-blue-500 bg-white"
+                            className="w-16 text-center font-black text-xs border border-slate-300 rounded-lg py-1 outline-none focus:border-blue-500 bg-white"
                           />
                           <button
                             type="button"
                             onClick={() => setProductQuantity(product, quantity + 1)}
-                            disabled={quantity >= stock}
-                            className="w-7 h-7 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-200 disabled:opacity-40 flex items-center justify-center shrink-0"
+                            className="w-7 h-7 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-200 flex items-center justify-center shrink-0"
                           >
                             <Plus size={12} />
                           </button>
@@ -910,7 +965,7 @@ const CustomerCatalog = () => {
                   <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 text-xs space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="font-black text-blue-900 uppercase text-[10px] tracking-wide flex items-center gap-1">
-                        <UserCheck size={12} /> Customer Details (From Master)
+                        <UserCheck size={12} /> Retail Shop Details
                       </span>
                       <button
                         type="button"
@@ -920,15 +975,30 @@ const CustomerCatalog = () => {
                         Change Phone
                       </button>
                     </div>
-                    <p className="font-bold text-slate-900 text-sm">{customer.name}</p>
+                    <p className="font-black text-slate-900 text-sm">{customer.name}</p>
+                    {customer.contactPerson && (
+                      <p className="text-slate-700 font-semibold">Contact: {customer.contactPerson}</p>
+                    )}
                     <p className="text-slate-600 font-semibold">{customer.phone}</p>
                     {customer.address && <p className="text-slate-500">{customer.address}</p>}
                   </div>
                 ) : (
-                  <div className="space-y-2">
-                    <label className="block text-xs font-bold text-slate-700">
-                      Registered Phone Number *
-                    </label>
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <label className="block text-xs font-bold text-slate-700">
+                        Retailer Phone Number *
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNeedsRegistration(!needsRegistration);
+                          setVerifyError('');
+                        }}
+                        className="text-[11px] font-bold text-blue-600 hover:underline"
+                      >
+                        {needsRegistration ? 'Existing Customer?' : 'New Customer? Register'}
+                      </button>
+                    </div>
                     <div className="flex gap-2">
                       <div className="relative flex-1">
                         <Phone size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -941,7 +1011,7 @@ const CustomerCatalog = () => {
                             setPhoneInput(val);
                             if (verifyError) setVerifyError('');
                           }}
-                          placeholder="Enter your mobile number"
+                          placeholder="Enter phone number"
                           className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-xl text-sm font-bold outline-none focus:border-blue-500"
                         />
                       </div>
@@ -954,17 +1024,51 @@ const CustomerCatalog = () => {
                         {isVerifying ? '...' : 'Get Details'}
                       </button>
                     </div>
+
+                    {needsRegistration && (
+                      <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 space-y-2.5">
+                        <p className="text-[11px] font-black text-blue-900 uppercase tracking-wide">
+                          New Retail Shop Registration
+                        </p>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Customer Name *
+                          </label>
+                          <input
+                            type="text"
+                            required={needsRegistration}
+                            value={regCustomerName}
+                            onChange={(e) => {
+                              setRegCustomerName(e.target.value);
+                              if (verifyError) setVerifyError('');
+                            }}
+                            placeholder="Enter your name"
+                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold outline-none focus:border-blue-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Shop Name *
+                          </label>
+                          <input
+                            type="text"
+                            required={needsRegistration}
+                            value={regShopName}
+                            onChange={(e) => {
+                              setRegShopName(e.target.value);
+                              if (verifyError) setVerifyError('');
+                            }}
+                            placeholder="Enter your retail shop / store name"
+                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold outline-none focus:border-blue-500"
+                          />
+                        </div>
+                      </div>
+                    )}
+
                     {verifyError && (
                       <div className="bg-red-50 border border-red-200 rounded-xl p-2.5 text-xs text-red-700 flex items-start gap-2">
                         <AlertCircle size={14} className="shrink-0 mt-0.5 text-red-600" />
-                        <div>
-                          <p className="font-bold">{verifyError}</p>
-                          {store.phone && (
-                            <a href={`tel:${store.phone}`} className="inline-flex items-center gap-1 underline font-bold mt-0.5">
-                              <Phone size={10} /> Call Store: {store.phone}
-                            </a>
-                          )}
-                        </div>
+                        <p className="font-bold">{verifyError}</p>
                       </div>
                     )}
                   </div>
@@ -977,11 +1081,15 @@ const CustomerCatalog = () => {
 
                 <button
                   type="submit"
-                  disabled={placeOrderMutation.isPending || isVerifying}
+                  disabled={placeOrderMutation.isPending || isVerifying || isRegistering}
                   className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   <CheckCircle2 size={18} />
-                  {placeOrderMutation.isPending ? 'Placing Order...' : 'Place Order'}
+                  {placeOrderMutation.isPending
+                    ? 'Placing Order...'
+                    : needsRegistration && !customer
+                      ? 'Register Shop & Place Order'
+                      : 'Place Order'}
                 </button>
               </form>
             )}
@@ -1003,9 +1111,15 @@ const CustomerCatalog = () => {
             <div className="p-5 space-y-4">
               <div className="bg-slate-50 rounded-xl p-3 text-xs space-y-1 border border-slate-200">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Customer:</span>
-                  <span className="font-bold text-slate-900">{confirmedOrder.customerName}</span>
+                  <span className="text-slate-500">Shop Name:</span>
+                  <span className="font-bold text-slate-900">{confirmedOrder.shopName || confirmedOrder.customerName}</span>
                 </div>
+                {confirmedOrder.contactPerson && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Customer Name:</span>
+                    <span className="font-bold text-slate-900">{confirmedOrder.contactPerson}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-slate-500">Phone:</span>
                   <span className="font-bold text-slate-900">{confirmedOrder.customerPhone}</span>
@@ -1038,6 +1152,121 @@ const CustomerCatalog = () => {
               >
                 Continue Shopping
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Retailer Login / Registration Modal */}
+      {isRegisterModalOpen && !customer && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setIsRegisterModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-[#0F172A] text-white px-5 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Store size={18} className="text-emerald-400" />
+                <div>
+                  <h3 className="font-bold text-sm">Retailer Login / New Registration</h3>
+                  <p className="text-[11px] text-slate-300">For retail & wholesale shop buyers</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsRegisterModalOpen(false)}
+                className="p-1 hover:bg-white/15 rounded-full"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3.5">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-bold text-slate-700">Phone Number *</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNeedsRegistration(!needsRegistration);
+                      setVerifyError('');
+                    }}
+                    className="text-[11px] font-bold text-blue-600 hover:underline"
+                  >
+                    {needsRegistration ? 'Already Registered?' : 'New Retailer? Register'}
+                  </button>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="tel"
+                    value={phoneInput}
+                    onChange={(e) => {
+                      setPhoneInput(e.target.value);
+                      if (verifyError) setVerifyError('');
+                    }}
+                    placeholder="Enter mobile number"
+                    className="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-sm font-bold outline-none focus:border-blue-500"
+                  />
+                  {!needsRegistration && (
+                    <button
+                      type="button"
+                      disabled={isVerifying}
+                      onClick={() => verifyPhoneNumber(phoneInput)}
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold disabled:opacity-50"
+                    >
+                      {isVerifying ? '...' : 'Verify'}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {needsRegistration && (
+                <>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Customer Name *</label>
+                    <input
+                      type="text"
+                      value={regCustomerName}
+                      onChange={(e) => {
+                        setRegCustomerName(e.target.value);
+                        if (verifyError) setVerifyError('');
+                      }}
+                      placeholder="Enter owner / contact person name"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm font-semibold outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Shop Name *</label>
+                    <input
+                      type="text"
+                      value={regShopName}
+                      onChange={(e) => {
+                        setRegShopName(e.target.value);
+                        if (verifyError) setVerifyError('');
+                      }}
+                      placeholder="Enter retail shop / store name"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm font-semibold outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isRegistering}
+                    onClick={registerRetailCustomer}
+                    className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-sm disabled:opacity-50"
+                  >
+                    {isRegistering ? 'Registering...' : 'Register Retail Shop'}
+                  </button>
+                </>
+              )}
+
+              {verifyError && (
+                <div className="bg-red-50 border border-red-200 rounded-xl p-2.5 text-xs text-red-700 flex items-start gap-2">
+                  <AlertCircle size={14} className="shrink-0 mt-0.5 text-red-600" />
+                  <p className="font-bold">{verifyError}</p>
+                </div>
+              )}
             </div>
           </div>
         </div>
