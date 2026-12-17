@@ -368,8 +368,8 @@ const CustomerCatalog = () => {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans text-slate-900">
-      {/* Sticky E-Commerce Header */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs">
+      {/* Static Top Header (scrolls naturally with page) */}
+      <header className="bg-white border-b border-slate-200 shadow-xs">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 space-y-2 sm:space-y-0 sm:flex sm:items-center sm:justify-between sm:gap-3">
           {/* Top Row on Mobile: Store Brand + Cart */}
           <div className="flex items-center justify-between gap-2.5 min-w-0 sm:flex-initial">
@@ -458,8 +458,8 @@ const CustomerCatalog = () => {
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search products..."
-                className="w-full pl-9 pr-8 py-2 bg-slate-100 focus:bg-white border border-slate-200 focus:border-blue-500 rounded-xl text-xs sm:text-sm outline-none transition-all"
+                placeholder="Search product name or code..."
+                className="w-full pl-9 pr-8 py-2 bg-slate-100 focus:bg-white border border-slate-200 focus:border-blue-500 rounded-xl text-xs sm:text-sm font-medium outline-none transition-all"
               />
               {searchTerm && (
                 <button
@@ -531,27 +531,45 @@ const CustomerCatalog = () => {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-6 pb-24">
-        {/* Compact Hero Banner */}
-        <div className="bg-gradient-to-r from-[#1E3A8A] via-[#2563EB] to-[#0EA5E9] text-white rounded-2xl p-3.5 sm:p-6 mb-4 shadow-md flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="inline-flex items-center gap-1 bg-white/15 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold mb-1.5">
-              <Sparkles size={11} /> {customer ? `Welcome, ${customer.name}` : 'Retailer Bulk Order Catalog'}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-5 pb-24">
+        {/* Compact Hero Banner (hidden while searching so matching products appear right at the top) */}
+        {!searchTerm.trim() && (
+          <div className="bg-gradient-to-r from-[#1E3A8A] via-[#2563EB] to-[#0EA5E9] text-white rounded-2xl p-3 sm:p-5 mb-3 sm:mb-4 shadow-md flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-1 bg-white/15 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold mb-1">
+                <Sparkles size={11} /> {customer ? `Welcome, ${customer.name}` : 'Retailer Bulk Order Catalog'}
+              </div>
+              <h2 className="text-sm sm:text-2xl font-black tracking-tight leading-snug">
+                Bulk Wholesale & Retail Ordering
+              </h2>
+              <p className="text-[11px] sm:text-sm text-blue-100 mt-0.5 line-clamp-2">
+                {customer
+                  ? `Ordering for ${customer.name}${customer.contactPerson ? ` (${customer.contactPerson})` : ''} • ${customer.phone}`
+                  : 'Order any quantity in bulk. Enter your phone number (or register your shop) at checkout.'}
+              </p>
             </div>
-            <h2 className="text-base sm:text-2xl font-black tracking-tight leading-snug">
-              Bulk Wholesale & Retail Ordering
-            </h2>
-            <p className="text-[11px] sm:text-sm text-blue-100 mt-0.5 line-clamp-2">
-              {customer
-                ? `Ordering for ${customer.name}${customer.contactPerson ? ` (${customer.contactPerson})` : ''} • ${customer.phone}`
-                : 'Order any quantity in bulk. Enter your phone number (or register your shop) at checkout.'}
-            </p>
+            <div className="bg-white/15 backdrop-blur-xs rounded-xl px-3 sm:px-4 py-2 text-center shrink-0">
+              <div className="text-[10px] sm:text-[11px] uppercase font-bold text-blue-100">Items</div>
+              <div className="text-lg sm:text-2xl font-black leading-tight">{products.length}</div>
+            </div>
           </div>
-          <div className="bg-white/15 backdrop-blur-xs rounded-xl px-3 sm:px-4 py-2 text-center shrink-0">
-            <div className="text-[10px] sm:text-[11px] uppercase font-bold text-blue-100">Items</div>
-            <div className="text-lg sm:text-2xl font-black leading-tight">{products.length}</div>
+        )}
+
+        {/* Active Search Results Banner */}
+        {searchTerm.trim() && (
+          <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 py-2 mb-3 flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-blue-900 truncate">
+              Found {filteredProducts.length} {filteredProducts.length === 1 ? 'product' : 'products'} for &ldquo;{searchTerm.trim()}&rdquo;
+            </span>
+            <button
+              type="button"
+              onClick={() => setSearchTerm('')}
+              className="px-2.5 py-1 bg-white border border-blue-200 text-blue-700 hover:bg-blue-100 rounded-lg font-bold shrink-0"
+            >
+              Clear
+            </button>
           </div>
-        </div>
+        )}
 
         {/* Category Pills & Aligned Filter Controls */}
         <div className="space-y-2.5 mb-4 sm:mb-5">
