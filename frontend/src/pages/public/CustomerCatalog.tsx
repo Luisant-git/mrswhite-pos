@@ -724,10 +724,17 @@ const CustomerCatalog = () => {
                     </div>
 
                     <div className="space-y-2.5">
-                      <div className="flex items-baseline gap-2">
+                      <div className="flex flex-wrap items-baseline gap-2">
                         <span className="text-base sm:text-lg font-black text-slate-900">
                           {formatMoney(sellingRate)}
                         </span>
+                        {product.isCustomerRate &&
+                          Number(product.baseSellingRate || 0) > 0 &&
+                          Number(product.baseSellingRate) !== sellingRate && (
+                            <span className="text-xs text-slate-400 line-through">
+                              {formatMoney(product.baseSellingRate)}
+                            </span>
+                          )}
                       </div>
 
                       {inCart > 0 ? (
@@ -839,10 +846,17 @@ const CustomerCatalog = () => {
               </div>
               <h3 className="text-lg font-black text-slate-900">{previewProduct.name}</h3>
               <div className="flex items-baseline justify-between">
-                <div>
+                <div className="flex flex-wrap items-baseline gap-2">
                   <span className="text-2xl font-black text-slate-900">
                     {formatMoney(previewProduct.sellingRate)}
                   </span>
+                  {previewProduct.isCustomerRate &&
+                    Number(previewProduct.baseSellingRate || 0) > 0 &&
+                    Number(previewProduct.baseSellingRate) !== Number(previewProduct.sellingRate) && (
+                      <span className="text-sm text-slate-400 line-through">
+                        {formatMoney(previewProduct.baseSellingRate)}
+                      </span>
+                    )}
                 </div>
                 <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">
                   Bulk Order Available
@@ -958,7 +972,15 @@ const CustomerCatalog = () => {
                           )}
                         </div>
                         <p className="text-xs text-slate-500">
-                          {formatMoney(product.sellingRate)} × {quantity} ={' '}
+                          {formatMoney(product.sellingRate)}
+                          {product.isCustomerRate &&
+                            Number(product.baseSellingRate || 0) > 0 &&
+                            Number(product.baseSellingRate) !== Number(product.sellingRate) && (
+                              <span className="ml-1 text-[11px] text-slate-400 line-through">
+                                {formatMoney(product.baseSellingRate)}
+                              </span>
+                            )}{' '}
+                          × {quantity} ={' '}
                           <b className="text-slate-900">{formatMoney(Number(product.sellingRate) * quantity)}</b>
                         </p>
                         <div className="flex items-center gap-1.5 mt-2">

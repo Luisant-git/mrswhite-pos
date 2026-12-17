@@ -47,11 +47,8 @@ export class PublicCatalogService {
 
   async verifyCustomer(phone: string) {
     const customer = await this.findCustomerByPhone(this.prisma, phone);
-    const settings = await this.prisma.settings.findFirst({
-      select: { enableCustomerWiseRate: true },
-    });
     const customRates: Record<number, number> = {};
-    if (settings?.enableCustomerWiseRate && Array.isArray(customer.productRates)) {
+    if (Array.isArray(customer.productRates)) {
       for (const cr of customer.productRates) {
         if (Number(cr.rate) > 0) {
           customRates[Number(cr.productId)] = Number(cr.rate);
@@ -84,11 +81,8 @@ export class PublicCatalogService {
 
     const existing = await this.findOptionalCustomerByPhone(this.prisma, trimmed);
     if (existing) {
-      const settings = await this.prisma.settings.findFirst({
-        select: { enableCustomerWiseRate: true },
-      });
       const customRates: Record<number, number> = {};
-      if (settings?.enableCustomerWiseRate && Array.isArray(existing.productRates)) {
+      if (Array.isArray(existing.productRates)) {
         for (const cr of existing.productRates) {
           if (Number(cr.rate) > 0) {
             customRates[Number(cr.productId)] = Number(cr.rate);
@@ -156,7 +150,7 @@ export class PublicCatalogService {
     const rateMap = new Map<number, number>();
     if (phone && phone.trim()) {
       customer = await this.findCustomerByPhone(this.prisma, phone);
-      if (store.enableCustomerWiseRate && Array.isArray(customer.productRates)) {
+      if (Array.isArray(customer.productRates)) {
         for (const cr of customer.productRates) {
           if (Number(cr.rate) > 0) {
             rateMap.set(Number(cr.productId), Number(cr.rate));
@@ -283,12 +277,8 @@ export class PublicCatalogService {
         customer = createdCustomer;
       }
 
-      const settings = await tx.settings.findFirst({
-        select: { enableCustomerWiseRate: true },
-      });
-
       const rateMap = new Map<number, number>();
-      if (settings?.enableCustomerWiseRate && Array.isArray(customer.productRates)) {
+      if (Array.isArray(customer.productRates)) {
         for (const cr of customer.productRates) {
           if (Number(cr.rate) > 0) {
             rateMap.set(Number(cr.productId), Number(cr.rate));
