@@ -120,18 +120,25 @@ async function main() {
     await prisma.expenseCategory.upsert({ where: { name }, update: {}, create: { name } });
   }
 
-  // 5. Customers
+  // 5. Customers (1 counter + 4 retail shop customers for Customer Catalog login testing)
   const customerSeed = [
-    { name: 'Cash Customer', phone: '0000000000', address: 'Counter', state: '33 - Tamil Nadu' },
-    { name: 'Sri Murugan Super Market', phone: '9876543210', address: 'Main Road, Salem', state: '33 - Tamil Nadu' },
-    { name: 'Lakshmi Stores', phone: '9842012345', address: 'Bus Stand Road, Krishnagiri', state: '33 - Tamil Nadu' },
-    { name: 'Balaji Traders', phone: '9443056789', address: 'Market Street, Dharmapuri', state: '33 - Tamil Nadu' },
+    { name: 'Cash Customer', contactPerson: 'Counter', phone: '0000000000', address: 'Counter', state: '33 - Tamil Nadu' },
+    { name: 'Sri Murugan Super Market', contactPerson: 'Murugan', phone: '9876543210', address: 'Main Road, Salem', state: '33 - Tamil Nadu' },
+    { name: 'Lakshmi Stores', contactPerson: 'Karthik', phone: '9842012345', address: 'Bus Stand Road, Krishnagiri', state: '33 - Tamil Nadu' },
+    { name: 'Balaji Traders', contactPerson: 'Balaji', phone: '9443056789', address: 'Market Street, Dharmapuri', state: '33 - Tamil Nadu' },
+    { name: 'Annapoorna Departmental Store', contactPerson: 'Senthil Kumar', phone: '9894011223', address: 'Gandhi Road, Hosur', state: '33 - Tamil Nadu' },
   ];
 
   const customers: Record<string, any> = {};
   for (const c of customerSeed) {
     const existing = await prisma.customer.findFirst({ where: { name: c.name } });
-    customers[c.name] = existing || (await prisma.customer.create({ data: c }));
+    if (existing) {
+      customers[c.name] = existing.contactPerson
+        ? existing
+        : await prisma.customer.update({ where: { id: existing.id }, data: { contactPerson: c.contactPerson } });
+    } else {
+      customers[c.name] = await prisma.customer.create({ data: c });
+    }
   }
 
   // 6. Products (including 1 out-of-stock item with currentStock = 0)
@@ -153,21 +160,29 @@ async function main() {
     });
   }
 
-  // Customer-wise fixed rate example
-  await prisma.customerProductRate.upsert({
-    where: {
-      customerId_productId: {
-        customerId: customers['Sri Murugan Super Market'].id,
-        productId: products['19'].id,
+  // Customer-wise fixed rate examples (for Customer Catalog rate override testing)
+  const customerRateSeed = [
+    { customerName: 'Sri Murugan Super Market', productCode: '19', rate: 55 },
+    { customerName: 'Sri Murugan Super Market', productCode: '18', rate: 29 },
+    { customerName: 'Lakshmi Stores', productCode: '17', rate: 68 },
+    { customerName: 'Annapoorna Departmental Store', productCode: '20', rate: 104 },
+  ];
+  for (const cr of customerRateSeed) {
+    await prisma.customerProductRate.upsert({
+      where: {
+        customerId_productId: {
+          customerId: customers[cr.customerName].id,
+          productId: products[cr.productCode].id,
+        },
       },
-    },
-    update: {},
-    create: {
-      customerId: customers['Sri Murugan Super Market'].id,
-      productId: products['19'].id,
-      rate: 55,
-    },
-  });
+      update: { rate: cr.rate },
+      create: {
+        customerId: customers[cr.customerName].id,
+        productId: products[cr.productCode].id,
+        rate: cr.rate,
+      },
+    });
+  }
 
   // 7. Sample Sales Invoices (for Sales Invoices tab)
   if ((await prisma.sale.count()) === 0) {
@@ -301,6 +316,111 @@ async function main() {
         items: {
           create: [
             { productId: products['20'].id, quantity: 2, freeQuantity: 0, rate: 110.2, tax: 39.67, amount: 260.07 },
+          ],
+        },
+      },
+    });
+  }
+
+  // 10. Sample Customer Catalog Bulk Orders (for Sales > Customer Orders)
+  if ((await prisma.order.count({ where: { orderSource: 'CATALOG' } })) === 0) {
+    await prisma.order.create({
+      data: {
+        orderNo: 'CORD-00001',
+        date: new Date(),
+        customerId: customers['Sri Murugan Super Market'].id,
+        customerName: 'Sri Murugan Super Market (Murugan)',
+        customerPhone: '9876543210',
+        userId: admin.id,
+        paymentModeId: paymentModes.Cash.id,
+        orderType: 'SALE',
+        orderSource: 'CATALOG',
+        status: 'Pending',
+        stockDeducted: false,
+        subtotal: 2520,
+        discount: 0,
+        tax: 0,
+        grandTotal: 2520,
+        notes: 'Bulk retail order',
+        items: {
+          create: [
+            { productId: products['19'].id, quantity: 30, freeQuantity: 0, rate: 55, discount: 0, tax: 0, amount: 1650 },
+            { productId: products['18'].id, quantity: 30, freeQuantity: 0, rate: 29, discount: 0, tax: 0, amount: 870 },
+          ],
+        },
+      },
+    });
+
+    await prisma.order.create({
+      data: {
+        orderNo: 'CORD-00002',
+        date: new Date(),
+        customerId: customers['Lakshmi Stores'].id,
+        customerName: 'Lakshmi Stores (Karthik)',
+        customerPhone: '9842012345',
+        userId: admin.id,
+        paymentModeId: paymentModes.Cash.id,
+        orderType: 'SALE',
+        orderSource: 'CATALOG',
+        status: 'Pending',
+        stockDeducted: false,
+        subtotal: 3400,
+        discount: 0,
+        tax: 0,
+        grandTotal: 3400,
+        items: {
+          create: [
+            { productId: products['17'].id, quantity: 50, freeQuantity: 0, rate: 68, discount: 0, tax: 0, amount: 3400 },
+          ],
+        },
+      },
+    });
+
+    await prisma.order.create({
+      data: {
+        orderNo: 'CORD-00003',
+        date: new Date(),
+        customerId: customers['Balaji Traders'].id,
+        customerName: 'Balaji Traders (Balaji)',
+        customerPhone: '9443056789',
+        userId: admin.id,
+        paymentModeId: paymentModes.Cash.id,
+        orderType: 'SALE',
+        orderSource: 'CATALOG',
+        status: 'Pending',
+        stockDeducted: false,
+        subtotal: 1910,
+        discount: 0,
+        tax: 0,
+        grandTotal: 1910,
+        items: {
+          create: [
+            { productId: products['14'].id, quantity: 50, freeQuantity: 0, rate: 38.2, discount: 0, tax: 0, amount: 1910 },
+          ],
+        },
+      },
+    });
+
+    await prisma.order.create({
+      data: {
+        orderNo: 'CORD-00004',
+        date: new Date(),
+        customerId: customers['Annapoorna Departmental Store'].id,
+        customerName: 'Annapoorna Departmental Store (Senthil Kumar)',
+        customerPhone: '9894011223',
+        userId: admin.id,
+        paymentModeId: paymentModes.Cash.id,
+        orderType: 'SALE',
+        orderSource: 'CATALOG',
+        status: 'Pending',
+        stockDeducted: false,
+        subtotal: 2080,
+        discount: 0,
+        tax: 0,
+        grandTotal: 2080,
+        items: {
+          create: [
+            { productId: products['20'].id, quantity: 20, freeQuantity: 0, rate: 104, discount: 0, tax: 0, amount: 2080 },
           ],
         },
       },
