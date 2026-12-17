@@ -370,75 +370,77 @@ const CustomerCatalog = () => {
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans text-slate-900">
       {/* Sticky E-Commerce Header */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 sm:flex-initial">
-            {resolveProductImageUrl(store.logoImage) ? (
-              <img
-                src={resolveProductImageUrl(store.logoImage)}
-                alt={store.shopName}
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-contain border border-slate-200 bg-white p-0.5 shrink-0"
-              />
-            ) : (
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shrink-0 shadow-sm">
-                <Store size={18} />
-              </div>
-            )}
-            <div className="min-w-0">
-              <h1 className="font-black text-sm sm:text-lg text-slate-900 truncate leading-tight">
-                {store.shopName || 'Product Catalog'}
-              </h1>
-              <div className="flex items-center gap-2.5 text-[11px] text-slate-500">
-                {customer ? (
-                  <span className="truncate flex items-center gap-1 font-bold text-emerald-700 max-w-[200px] sm:max-w-xs">
-                    <UserCheck size={11} className="shrink-0" />
-                    {customer.name}
-                    {customer.contactPerson ? ` (${customer.contactPerson})` : ''} • {customer.phone}
-                  </span>
-                ) : (
-                  <>
-                    {(store.city || store.shopAddress) && (
-                      <span className="truncate flex items-center gap-1 max-w-[140px] sm:max-w-xs">
-                        <MapPin size={10} className="text-blue-600 shrink-0" />
-                        {store.city || store.shopAddress}
-                      </span>
-                    )}
-                    {store.phone && (
-                      <a href={`tel:${store.phone}`} className="flex items-center gap-1 font-semibold text-blue-600 hover:underline shrink-0">
-                        <Phone size={10} /> {store.phone}
-                      </a>
-                    )}
-                  </>
-                )}
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 space-y-2 sm:space-y-0 sm:flex sm:items-center sm:justify-between sm:gap-3">
+          {/* Top Row on Mobile: Store Brand + Cart */}
+          <div className="flex items-center justify-between gap-2.5 min-w-0 sm:flex-initial">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              {resolveProductImageUrl(store.logoImage) ? (
+                <img
+                  src={resolveProductImageUrl(store.logoImage)}
+                  alt={store.shopName}
+                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-contain border border-slate-200 bg-white p-0.5 shrink-0"
+                />
+              ) : (
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shrink-0 shadow-sm">
+                  <Store size={18} />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <h1 className="font-black text-[13px] sm:text-lg text-slate-900 line-clamp-1 sm:truncate leading-tight">
+                  {store.shopName || 'Product Catalog'}
+                </h1>
+                {/* Desktop subtitle */}
+                <div className="hidden sm:flex items-center gap-2.5 text-[11px] text-slate-500 mt-0.5">
+                  {customer ? (
+                    <span className="truncate flex items-center gap-1 font-bold text-emerald-700 max-w-xs">
+                      <UserCheck size={11} className="shrink-0" />
+                      {customer.name}
+                      {customer.contactPerson ? ` (${customer.contactPerson})` : ''} • {customer.phone}
+                    </span>
+                  ) : (
+                    <>
+                      {(store.city || store.shopAddress) && (
+                        <span className="truncate flex items-center gap-1 max-w-xs">
+                          <MapPin size={10} className="text-blue-600 shrink-0" />
+                          {store.city || store.shopAddress}
+                        </span>
+                      )}
+                      {store.phone && (
+                        <a href={`tel:${store.phone}`} className="flex items-center gap-1 font-semibold text-blue-600 hover:underline shrink-0">
+                          <Phone size={10} /> {store.phone}
+                        </a>
+                      )}
+                    </>
+                  )}
+                </div>
+                {/* Mobile compact phone / verified shop */}
+                <div className="sm:hidden flex items-center gap-2 text-[11px] text-slate-500 mt-0.5">
+                  {customer ? (
+                    <span className="truncate flex items-center gap-1 font-bold text-emerald-700">
+                      <UserCheck size={11} className="shrink-0" />
+                      {customer.name} • {customer.phone}
+                    </span>
+                  ) : store.phone ? (
+                    <a href={`tel:${store.phone}`} className="flex items-center gap-1 font-bold text-blue-600">
+                      <Phone size={10} /> {store.phone}
+                    </a>
+                  ) : (store.city || store.shopAddress) ? (
+                    <span className="truncate flex items-center gap-1">
+                      <MapPin size={10} className="text-blue-600 shrink-0" />
+                      {store.city || store.shopAddress}
+                    </span>
+                  ) : null}
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2 sm:order-last shrink-0">
-            {!customer ? (
-              <button
-                type="button"
-                onClick={() => setIsRegisterModalOpen(true)}
-                className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2.5 sm:px-3 py-2 rounded-xl font-bold text-xs flex items-center gap-1 transition-colors"
-              >
-                <UserCheck size={14} />
-                <span className="hidden sm:inline">Retailer Login / Register</span>
-                <span className="sm:hidden">Retailer</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleSwitchCustomer}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-2 rounded-xl font-bold text-xs transition-colors hidden sm:inline-flex"
-              >
-                Switch Shop
-              </button>
-            )}
+            {/* Mobile-only Cart Button right-aligned cleanly */}
             <button
               type="button"
               onClick={() => setIsCartOpen(true)}
-              className="relative bg-[#0F172A] hover:bg-[#1E293B] text-white px-3 sm:px-4 py-2 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 shadow-sm transition-colors"
+              className="sm:hidden relative bg-[#0F172A] hover:bg-[#1E293B] text-white px-3 py-2 rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-sm shrink-0"
             >
-              <ShoppingCart size={16} />
+              <ShoppingCart size={15} />
               <span>Cart</span>
               {totalCartCount > 0 && (
                 <span className="bg-emerald-500 text-white text-[11px] font-black px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
@@ -448,14 +450,15 @@ const CustomerCatalog = () => {
             </button>
           </div>
 
-          <div className="w-full sm:w-64 md:w-80 sm:ml-auto">
-            <div className="relative">
+          {/* Search + Mobile Retailer Action */}
+          <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 sm:max-w-md sm:ml-auto">
+            <div className="relative flex-1">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search products, brands, categories..."
+                placeholder="Search products..."
                 className="w-full pl-9 pr-8 py-2 bg-slate-100 focus:bg-white border border-slate-200 focus:border-blue-500 rounded-xl text-xs sm:text-sm outline-none transition-all"
               />
               {searchTerm && (
@@ -468,6 +471,61 @@ const CustomerCatalog = () => {
                 </button>
               )}
             </div>
+
+            {/* Mobile Retailer Login / Switch button next to Search */}
+            {!customer ? (
+              <button
+                type="button"
+                onClick={() => setIsRegisterModalOpen(true)}
+                className="sm:hidden bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-2 rounded-xl font-bold text-[11px] flex items-center gap-1 shadow-xs shrink-0 whitespace-nowrap"
+              >
+                <UserCheck size={13} />
+                <span>Login / Reg</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSwitchCustomer}
+                className="sm:hidden bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 px-2.5 py-2 rounded-xl font-bold text-[11px] shrink-0 whitespace-nowrap"
+              >
+                Switch
+              </button>
+            )}
+          </div>
+
+          {/* Desktop Action Buttons */}
+          <div className="hidden sm:flex items-center gap-2 shrink-0">
+            {!customer ? (
+              <button
+                type="button"
+                onClick={() => setIsRegisterModalOpen(true)}
+                className="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors"
+              >
+                <UserCheck size={14} />
+                <span>Retailer Login / Register</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSwitchCustomer}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 rounded-xl font-bold text-xs transition-colors"
+              >
+                Switch Shop
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsCartOpen(true)}
+              className="relative bg-[#0F172A] hover:bg-[#1E293B] text-white px-4 py-2 rounded-xl font-bold text-sm flex items-center gap-2 shadow-sm transition-colors"
+            >
+              <ShoppingCart size={16} />
+              <span>Cart</span>
+              {totalCartCount > 0 && (
+                <span className="bg-emerald-500 text-white text-[11px] font-black px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
+                  {totalCartCount}
+                </span>
+              )}
+            </button>
           </div>
         </div>
       </header>
@@ -602,9 +660,6 @@ const CustomerCatalog = () => {
               const imgUrl = resolveProductImageUrl(product.imageUrl);
               const inCart = cartQtyMap[product.id] || 0;
               const sellingRate = Number(product.sellingRate || 0);
-              const mrp = Number(product.mrp || 0);
-              const hasDiscount = mrp > sellingRate && mrp > 0;
-              const discountPct = hasDiscount ? Math.round(((mrp - sellingRate) / mrp) * 100) : 0;
 
               return (
                 <div
@@ -630,15 +685,11 @@ const CustomerCatalog = () => {
                       </div>
                     )}
 
-                    {product.isCustomerRate ? (
+                    {product.isCustomerRate && (
                       <span className="absolute top-2.5 left-2.5 bg-indigo-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-xs">
                         Your Rate
                       </span>
-                    ) : hasDiscount && discountPct > 0 ? (
-                      <span className="absolute top-2.5 left-2.5 bg-rose-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-xs">
-                        {discountPct}% OFF
-                      </span>
-                    ) : null}
+                    )}
                   </div>
 
                   <div className="p-3 sm:p-4 flex flex-col flex-1 justify-between gap-2.5">
@@ -677,11 +728,6 @@ const CustomerCatalog = () => {
                         <span className="text-base sm:text-lg font-black text-slate-900">
                           {formatMoney(sellingRate)}
                         </span>
-                        {hasDiscount && (
-                          <span className="text-xs text-slate-400 line-through">
-                            {formatMoney(mrp)}
-                          </span>
-                        )}
                       </div>
 
                       {inCart > 0 ? (
@@ -797,11 +843,6 @@ const CustomerCatalog = () => {
                   <span className="text-2xl font-black text-slate-900">
                     {formatMoney(previewProduct.sellingRate)}
                   </span>
-                  {Number(previewProduct.mrp) > Number(previewProduct.sellingRate) && (
-                    <span className="ml-2 text-sm text-slate-400 line-through">
-                      {formatMoney(previewProduct.mrp)}
-                    </span>
-                  )}
                 </div>
                 <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">
                   Bulk Order Available
@@ -984,21 +1025,39 @@ const CustomerCatalog = () => {
                   </div>
                 ) : (
                   <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <label className="block text-xs font-bold text-slate-700">
-                        Retailer Phone Number *
-                      </label>
+                    <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
                       <button
                         type="button"
                         onClick={() => {
-                          setNeedsRegistration(!needsRegistration);
+                          setNeedsRegistration(false);
                           setVerifyError('');
                         }}
-                        className="text-[11px] font-bold text-blue-600 hover:underline"
+                        className={`py-2 px-2 rounded-lg text-xs font-extrabold transition-all ${
+                          !needsRegistration
+                            ? 'bg-white text-slate-900 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
                       >
-                        {needsRegistration ? 'Existing Customer?' : 'New Customer? Register'}
+                        Existing Customer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNeedsRegistration(true);
+                          setVerifyError('');
+                        }}
+                        className={`py-2 px-2 rounded-lg text-xs font-black transition-all ${
+                          needsRegistration
+                            ? 'bg-blue-600 text-white shadow-xs'
+                            : 'bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100'
+                        }`}
+                      >
+                        + New Customer? Register
                       </button>
                     </div>
+                    <label className="block text-xs font-bold text-slate-700">
+                      Retailer Phone Number *
+                    </label>
                     <div className="flex gap-2">
                       <div className="relative flex-1">
                         <Phone size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -1184,20 +1243,38 @@ const CustomerCatalog = () => {
             </div>
 
             <div className="p-5 space-y-3.5">
+              <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNeedsRegistration(false);
+                    setVerifyError('');
+                  }}
+                  className={`py-2 px-2 rounded-lg text-xs font-extrabold transition-all ${
+                    !needsRegistration
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Existing Customer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNeedsRegistration(true);
+                    setVerifyError('');
+                  }}
+                  className={`py-2 px-2 rounded-lg text-xs font-black transition-all ${
+                    needsRegistration
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100'
+                  }`}
+                >
+                  + New Customer? Register
+                </button>
+              </div>
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-bold text-slate-700">Phone Number *</label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNeedsRegistration(!needsRegistration);
-                      setVerifyError('');
-                    }}
-                    className="text-[11px] font-bold text-blue-600 hover:underline"
-                  >
-                    {needsRegistration ? 'Already Registered?' : 'New Retailer? Register'}
-                  </button>
-                </div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number *</label>
                 <div className="flex gap-2">
                   <input
                     type="tel"
