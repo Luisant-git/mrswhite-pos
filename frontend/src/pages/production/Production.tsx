@@ -78,8 +78,8 @@ const Production = () => {
     }
   }, [nextCodeData, editingBatch, batchNo]);
 
-  const mfgProducts = products.filter((p: any) => p.isManufacturingProduct);
-  const selectableBulkProducts = mfgProducts.length > 0 ? mfgProducts : products;
+  const mfgProducts = products.filter((p: any) => Boolean(p.isManufacturingProduct));
+  const selectableBulkProducts = mfgProducts;
 
   const normalizeBulkUnit = (raw?: string) => {
     const val = (raw || '').trim().toLowerCase();
@@ -417,6 +417,11 @@ const Production = () => {
                       })),
                     ]}
                   />
+                  {selectableBulkProducts.length === 0 && (
+                    <p className="text-[11px] text-amber-700 font-medium mt-1">
+                      No Mfg Master products found yet. Add them in Product (Mfg) or type the bulk product name below.
+                    </p>
+                  )}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   <div className="col-span-2">
