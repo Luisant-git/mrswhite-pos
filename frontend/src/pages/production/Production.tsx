@@ -39,15 +39,14 @@ const Production = () => {
   const [itemToDelete, setItemToDelete] = useState<any>(null);
   const [viewingBatch, setViewingBatch] = useState<any>(null);
 
-  // Form State
+  // Form State (Prepared Bulk Products only)
   const [editingBatch, setEditingBatch] = useState<any>(null);
   const [batchNo, setBatchNo] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [workName, setWorkName] = useState('');
-  const [productionMode, setProductionMode] = useState<'BULK' | 'DIRECT'>('BULK');
+  const [selectedMfgProductId, setSelectedMfgProductId] = useState<number>(0);
   const [bulkProductName, setBulkProductName] = useState('');
-  const [bulkUnit, setBulkUnit] = useState('Ltr');
-  const [finishedProductId, setFinishedProductId] = useState<number>(0);
+  const [bulkUnit, setBulkUnit] = useState('Ml');
   const [producedQty, setProducedQty] = useState('');
   const [wastageQty, setWastageQty] = useState('');
   const [notes, setNotes] = useState('');
@@ -79,15 +78,46 @@ const Production = () => {
     }
   }, [nextCodeData, editingBatch, batchNo]);
 
+  const mfgProducts = products.filter((p: any) => p.isManufacturingProduct);
+  const selectableBulkProducts = mfgProducts.length > 0 ? mfgProducts : products;
+
+  const normalizeBulkUnit = (raw?: string) => {
+    const val = (raw || '').trim().toLowerCase();
+    if (!val) return '';
+    if (val === 'ml' || val.includes('millilit')) return 'Ml';
+    if (val === 'ltr' || val.includes('lit')) return 'Ltr';
+    if (val === 'kg' || val.includes('kilo')) return 'Kg';
+    if (val === 'gm' || val === 'g' || val.includes('gram')) return 'Gm';
+    if (val === 'pcs' || val === 'nos' || val.includes('piece')) return 'Pcs';
+    return '';
+  };
+
+  const handleSelectBulkProduct = (pid: number) => {
+    setSelectedMfgProductId(pid);
+    const p = selectableBulkProducts.find((x: any) => x.id === pid);
+    if (!p) return;
+    setBulkProductName(p.name);
+    if (!workName.trim()) setWorkName(p.name);
+    const matchedUnit = normalizeBulkUnit(p.unit?.shortCode || p.unit?.name);
+    if (matchedUnit) setBulkUnit(matchedUnit);
+    if (!editingBatch && p.rawMaterials?.length > 0) {
+      setInputs(
+        p.rawMaterials.map((rm: any) => ({
+          rawMaterialId: Number(rm.rawMaterialId),
+          quantity: '',
+        })),
+      );
+    }
+  };
+
   const handleClear = () => {
     setEditingBatch(null);
     setBatchNo(nextCodeData?.batchNo || '');
     setDate(new Date().toISOString().split('T')[0]);
     setWorkName('');
-    setProductionMode('BULK');
+    setSelectedMfgProductId(0);
     setBulkProductName('');
-    setBulkUnit('Ltr');
-    setFinishedProductId(0);
+    setBulkUnit('Ml');
     setProducedQty('');
     setWastageQty('');
     setNotes('');
@@ -111,11 +141,13 @@ const Production = () => {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
+      const resolvedBulkName = bulkProductName.trim();
+      const resolvedWorkName = workName.trim() || resolvedBulkName;
       if (editingBatch) {
         return api.patch(`/production/batches/${editingBatch.id}`, {
           date,
-          workName: workName.trim(),
-          bulkProductName: bulkProductName.trim(),
+          workName: resolvedWorkName,
+          bulkProductName: resolvedBulkName,
           bulkUnit,
           producedQty: parseFloat(producedQty || '0'),
           wastageQty: parseFloat(wastageQty || '0'),
@@ -132,13 +164,12 @@ const Production = () => {
       return api.post('/production/batches', {
         batchNo: batchNo.trim() || undefined,
         date,
-        workName: workName.trim(),
-        productionMode,
-        bulkProductName: bulkProductName.trim(),
+        workName: resolvedWorkName,
+        productionMode: 'BULK',
+        bulkProductName: resolvedBulkName,
         bulkUnit,
         producedQty: parseFloat(producedQty || '0'),
         wastageQty: parseFloat(wastageQty || '0'),
-        finishedProductId: productionMode === 'DIRECT' && finishedProductId > 0 ? finishedProductId : undefined,
         notes: notes.trim() || undefined,
         inputs: validInputs,
       });
@@ -177,16 +208,8 @@ const Production = () => {
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!workName.trim()) {
-      toast.error('Please enter Batch / Work Name');
-      return;
-    }
-    if (productionMode === 'BULK' && !bulkProductName.trim()) {
-      toast.error('Please enter Bulk Output Name');
-      return;
-    }
-    if (productionMode === 'DIRECT' && !finishedProductId && !editingBatch) {
-      toast.error('Please select a Finished Product');
+    if (!bulkProductName.trim()) {
+      toast.error('Please select or enter Prepared Bulk Product Name');
       return;
     }
     if (!editingBatch) {
@@ -216,10 +239,12 @@ const Production = () => {
     setBatchNo(batch.batchNo);
     setDate(new Date(batch.date).toISOString().split('T')[0]);
     setWorkName(batch.workName || '');
-    setProductionMode(batch.productionMode === 'DIRECT' ? 'DIRECT' : 'BULK');
+    const matchedMfg = selectableBulkProducts.find(
+      (p: any) => p.name?.toLowerCase() === (batch.bulkProductName || '').toLowerCase(),
+    );
+    setSelectedMfgProductId(matchedMfg?.id || 0);
     setBulkProductName(batch.finishedProduct?.name || batch.bulkProductName || '');
-    setBulkUnit(batch.finishedProduct?.unit?.shortCode || batch.bulkUnit || 'Ltr');
-    setFinishedProductId(batch.finishedProductId || 0);
+    setBulkUnit(batch.finishedProduct?.unit?.shortCode || batch.bulkUnit || 'Ml');
     setProducedQty(batch.producedQty ? String(Number(batch.producedQty)) : '');
     setWastageQty(batch.wastageQty ? String(Number(batch.wastageQty)) : '');
     setNotes(batch.notes || '');
@@ -348,36 +373,7 @@ const Production = () => {
             </div>
 
             <form onSubmit={handleSubmit} className="p-3.5 flex flex-col gap-3 overflow-y-auto custom-scrollbar flex-1">
-              {!editingBatch && (
-                <div className="grid grid-cols-2 gap-1.5 bg-gray-100 p-1 rounded-lg border border-gray-200">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProductionMode('BULK');
-                      setFinishedProductId(0);
-                      setBulkUnit('Ltr');
-                    }}
-                    className={`py-1.5 px-2 rounded text-[11px] font-bold transition-all ${
-                      productionMode === 'BULK'
-                        ? 'bg-blue-600 text-white shadow-xs'
-                        : 'text-gray-600 hover:text-gray-900'
-                    }`}
-                  >
-                    Bulk Output (Pack to Bottles/Boxes)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setProductionMode('DIRECT')}
-                    className={`py-1.5 px-2 rounded text-[11px] font-bold transition-all ${
-                      productionMode === 'DIRECT'
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'text-gray-600 hover:text-gray-900'
-                    }`}
-                  >
-                    Direct Finished Product
-                  </button>
-                </div>
-              )}
+              {/* Unwanted Bulk vs Direct Mode Switcher commented out — Production handles Prepared Bulk Products only */}
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
@@ -404,69 +400,59 @@ const Production = () => {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-[#1F2937] mb-1">Batch / Work Name *</label>
-                <input
-                  type="text"
-                  value={workName}
-                  onChange={e => setWorkName(e.target.value)}
-                  placeholder="e.g. Morning Batch 1"
-                  className="w-full px-2.5 py-1.5 border border-[#ccc] rounded text-[13px] outline-none focus:border-[#3B82F6]"
-                />
-              </div>
-
-              {productionMode === 'BULK' ? (
-                <div className="bg-blue-50/60 border border-blue-200 rounded-lg p-3">
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="col-span-2">
-                      <label className="block text-[11px] font-bold text-blue-900 mb-1">Produced Batch / Product Name *</label>
-                      <input
-                        type="text"
-                        value={bulkProductName}
-                        onChange={e => setBulkProductName(e.target.value)}
-                        placeholder="e.g. Floor Cleaner, TC"
-                        className="w-full px-2.5 py-1.5 border border-blue-200 rounded text-[13px] font-bold bg-white outline-none focus:border-blue-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-blue-900 mb-1">Unit *</label>
-                      <select
-                        value={bulkUnit}
-                        onChange={e => setBulkUnit(e.target.value)}
-                        className="w-full px-2 py-1.5 border border-blue-200 rounded text-[13px] font-bold bg-white outline-none focus:border-blue-500"
-                      >
-                        {BULK_UNITS.map(u => (
-                          <option key={u} value={u}>{u}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-3">
-                  <label className="block text-[11px] font-bold text-emerald-900 mb-1">Finished Product *</label>
+              <div className="bg-blue-50/70 border border-blue-200 rounded-lg p-3 space-y-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-blue-900 mb-1">
+                    Prepared Bulk Product (From Mfg Master) *
+                  </label>
                   <SearchableSelect
-                    value={finishedProductId}
+                    value={selectedMfgProductId}
                     disabled={!!editingBatch}
-                    onChange={val => {
-                      const pid = Number(val);
-                      setFinishedProductId(pid);
-                      const p = products.find((x: any) => x.id === pid);
-                      if (p) {
-                        setBulkProductName(p.name);
-                        setBulkUnit(p.unit?.shortCode || p.unit?.name || 'Pcs');
-                      } else {
-                        setBulkProductName('');
-                        setBulkUnit('Pcs');
-                      }
-                    }}
+                    onChange={val => handleSelectBulkProduct(Number(val))}
                     options={[
-                      { label: 'Select finished product...', value: 0 },
-                      ...products.map((p: any) => ({ label: `${p.code} - ${p.name}`, value: p.id })),
+                      { label: 'Select from Mfg Master (or type below)...', value: 0 },
+                      ...selectableBulkProducts.map((p: any) => ({
+                        label: `${p.code} - ${p.name}`,
+                        value: p.id,
+                      })),
                     ]}
                   />
                 </div>
-              )}
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="col-span-2">
+                    <label className="block text-[11px] font-bold text-blue-900 mb-1">Bulk Product Name *</label>
+                    <input
+                      type="text"
+                      value={bulkProductName}
+                      onChange={e => setBulkProductName(e.target.value)}
+                      placeholder="e.g. TC, Floor Cleaner"
+                      className="w-full px-2.5 py-1.5 border border-blue-200 rounded text-[13px] font-bold bg-white outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-blue-900 mb-1">Bulk Unit *</label>
+                    <select
+                      value={bulkUnit}
+                      onChange={e => setBulkUnit(e.target.value)}
+                      className="w-full px-2 py-1.5 border border-blue-200 rounded text-[13px] font-bold bg-white outline-none focus:border-blue-500"
+                    >
+                      {BULK_UNITS.map(u => (
+                        <option key={u} value={u}>{u}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#1F2937] mb-1">Batch / Shift Label (Optional)</label>
+                  <input
+                    type="text"
+                    value={workName}
+                    onChange={e => setWorkName(e.target.value)}
+                    placeholder="e.g. Batch 1 (defaults to product name)"
+                    className="w-full px-2.5 py-1.5 border border-blue-200 rounded text-[12px] bg-white outline-none focus:border-[#3B82F6]"
+                  />
+                </div>
+              </div>
 
               {/* Raw Material Inputs */}
               <div className="border-t border-gray-200 pt-2">
@@ -554,70 +540,53 @@ const Production = () => {
                 </div>
               </div>
 
-              {/* Produced Output & Wastage */}
-              <div className={`border-t-[3px] p-3 rounded-lg space-y-2.5 ${editingBatch ? 'border-emerald-500 bg-emerald-50' : 'border-gray-300 bg-gray-50'}`}>
+              {/* Produced Bulk Output & Wastage */}
+              <div className="border-t-[3px] p-3 rounded-lg space-y-2.5 border-emerald-500 bg-emerald-50">
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className={`block text-[11px] font-black mb-1 uppercase ${editingBatch ? 'text-emerald-900' : 'text-gray-500'}`}>
-                      Produced Qty ({bulkUnit})
+                    <label className="block text-[11px] font-black mb-1 uppercase text-emerald-900">
+                      Produced Bulk Qty ({bulkUnit})
                     </label>
                     <input
                       type="number"
                       step="any"
                       min="0"
-                      disabled={!editingBatch}
-                      value={editingBatch ? producedQty : '0'}
+                      value={producedQty}
                       onChange={e => setProducedQty(e.target.value)}
                       placeholder="e.g. 3000"
-                      className={`w-full px-3 py-1.5 rounded-md text-[16px] text-right font-black outline-none ${
-                        editingBatch
-                          ? 'border-2 border-emerald-500 bg-white text-emerald-900 focus:ring-2 focus:ring-emerald-400'
-                          : 'border border-gray-300 bg-gray-100 text-gray-500 cursor-not-allowed'
-                      }`}
+                      className="w-full px-3 py-1.5 rounded-md text-[16px] text-right font-black outline-none border-2 border-emerald-500 bg-white text-emerald-900 focus:ring-2 focus:ring-emerald-400"
                     />
                   </div>
                   <div>
-                    <label className={`block text-[11px] font-bold mb-1 uppercase ${editingBatch ? 'text-gray-700' : 'text-gray-500'}`}>
+                    <label className="block text-[11px] font-bold mb-1 uppercase text-gray-700">
                       Wastage / Loss ({bulkUnit})
                     </label>
                     <input
                       type="number"
                       step="any"
                       min="0"
-                      disabled={!editingBatch}
-                      value={editingBatch ? wastageQty : '0'}
+                      value={wastageQty}
                       onChange={e => setWastageQty(e.target.value)}
                       placeholder="0"
-                      className={`w-full px-3 py-1.5 rounded-md text-[14px] text-right font-bold outline-none ${
-                        editingBatch
-                          ? 'border border-gray-300 bg-white text-orange-700 focus:border-orange-500'
-                          : 'border border-gray-300 bg-gray-100 text-gray-500 cursor-not-allowed'
-                      }`}
+                      className="w-full px-3 py-1.5 rounded-md text-[14px] text-right font-bold outline-none border border-gray-300 bg-white text-orange-700 focus:border-orange-500"
                     />
                   </div>
                 </div>
-                <p className={`text-[11px] ${editingBatch ? 'text-emerald-800' : 'text-gray-600'}`}>
-                  {!editingBatch
-                    ? 'Saves as "In Progress" first. Click Edit on the batch later to enter Produced Qty & Wastage.'
-                    : liveProducedNum > 0
-                      ? productionMode === 'BULK'
-                        ? `Ready to pack ${liveProducedNum} ${bulkUnit} into bottles & boxes in Packaging Entry.`
-                        : `Adds ${liveProducedNum} ${bulkUnit} directly to Finished Product stock.`
-                      : 'Enter final Produced Qty and Wastage for this batch.'}
+                <p className="text-[11px] text-emerald-800">
+                  {liveProducedNum > 0
+                    ? `Ready to pack ${liveProducedNum} ${bulkUnit} into Unit Bottles or Combo Packs in Packaging Entry.`
+                    : 'Enter total bulk produced qty now (e.g. 3000) to pack immediately, or leave 0 for In Progress.'}
                 </p>
-                {!editingBatch && (
-                  <div className="flex justify-between text-[11px] font-bold pt-1 border-t border-gray-200 text-gray-700">
-                    <span>Raw Material Cost: {formatCurrency(liveInputCost)}</span>
-                  </div>
-                )}
-                {editingBatch && (
-                  <div className="flex justify-between text-[11px] font-bold pt-1 border-t border-emerald-200 text-emerald-900">
-                    <span>Raw Material Cost: {formatCurrency(Number(editingBatch.totalMaterialCost || 0))}</span>
-                    {liveProducedNum > 0 && (
-                      <span>Cost / {bulkUnit}: {formatCurrency(Number(editingBatch.totalMaterialCost || 0) / liveProducedNum)}</span>
-                    )}
-                  </div>
-                )}
+                <div className="flex justify-between text-[11px] font-bold pt-1 border-t border-emerald-200 text-emerald-900">
+                  <span>
+                    Raw Material Cost: {formatCurrency(editingBatch ? Number(editingBatch.totalMaterialCost || 0) : liveInputCost)}
+                  </span>
+                  {liveProducedNum > 0 && (
+                    <span>
+                      Cost / {bulkUnit}: {formatCurrency((editingBatch ? Number(editingBatch.totalMaterialCost || 0) : liveInputCost) / liveProducedNum)}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div>

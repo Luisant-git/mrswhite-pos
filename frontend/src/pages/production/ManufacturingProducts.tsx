@@ -13,7 +13,6 @@ import LeaveConfirmModal from '../../components/LeaveConfirmModal';
 import { ProductImageUpload, ProductImageThumb, resolveProductImageUrl } from '../../components/ProductImageUpload';
 import { useNavigate } from 'react-router-dom';
 import Select from 'react-select';
-import { PACK_UNITS, parsePackFromProductName } from '../../utils/packagingUnits';
 
 const productSchema = z.object({
   code: z.string().trim().min(1, 'Product Code is required'),
@@ -22,20 +21,22 @@ const productSchema = z.object({
   categoryId: z.string().optional(),
   brandId: z.string().optional(),
   unitId: z.string().min(1, 'Unit is required'),
+  rawMaterials: z.array(z.number()).optional(),
+  /* Unwanted qty/rate fields commented out for clean Manufacturing Product Master
   supplierId: z.string().optional(),
-  currentStock: z.coerce.number().min(0).default(0), // Opening Stock
+  currentStock: z.coerce.number().min(0).default(0),
   purchaseRate: z.coerce.number().min(0).default(0),
   wholesaleRate: z.coerce.number().min(0).default(0),
-  sellingRate: z.coerce.number().min(0).default(0), // Sale Rate (Retail)
-  taxPercent: z.coerce.number().min(0).default(0),  // GST %
+  sellingRate: z.coerce.number().min(0).default(0),
+  taxPercent: z.coerce.number().min(0).default(0),
   hsnCode: z.string().optional(),
-  minStock: z.coerce.number().min(0).default(0),    // Min Qty (Alert)
+  minStock: z.coerce.number().min(0).default(0),
   reorderLevel: z.coerce.number().min(0).default(0),
-  rawMaterials: z.array(z.number()).optional(),
   packSize: z.coerce.number().optional().nullable(),
   packUnit: z.string().optional(),
   bottlesPerBox: z.coerce.number().optional().nullable(),
   stockCountMode: z.string().default('BOTTLES'),
+  */
 });
 
 type ProductFormValues = z.infer<typeof productSchema>;
@@ -50,7 +51,7 @@ const Products = () => {
   
   const [filterCategory, setFilterCategory] = useState('');
   const [filterBrand, setFilterBrand] = useState('');
-  const [onlyMfgFilter, setOnlyMfgFilter] = useState(false);
+  const [onlyMfgFilter, setOnlyMfgFilter] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [isFullTable, setIsFullTable] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<any>(null);
@@ -145,30 +146,15 @@ const Products = () => {
       categoryId: '',
       brandId: '',
       unitId: '',
-      supplierId: '',
-      currentStock: '' as any,
-      purchaseRate: '' as any,
-      wholesaleRate: '' as any,
-      sellingRate: '' as any,
-      taxPercent: '' as any,
-      hsnCode: '',
-      minStock: '' as any,
-      reorderLevel: '' as any,
       rawMaterials: [],
-      packSize: '' as any,
-      packUnit: 'ML',
-      bottlesPerBox: 5 as any,
-      stockCountMode: 'BOTTLES',
     }
   });
 
   // Fetch Master Data
-  const { settings, formatCurrency } = useSettings();
+  const { settings } = useSettings();
   const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: async () => (await api.get('/categories')).data });
   const { data: brands = [] } = useQuery({ queryKey: ['brands'], queryFn: async () => (await api.get('/brands')).data });
   const { data: units = [] } = useQuery({ queryKey: ['units'], queryFn: async () => (await api.get('/units')).data });
-  const { data: suppliers = [] } = useQuery({ queryKey: ['suppliers'], queryFn: async () => (await api.get('/suppliers')).data });
-  const { data: taxes = [] } = useQuery({ queryKey: ['taxes'], queryFn: async () => (await api.get('/taxes')).data, enabled: !!settings?.enableTax });
   const { data: rawMaterialsData = [] } = useQuery({ queryKey: ['rawMaterials'], queryFn: async () => (await api.get('/raw-materials')).data });
 
   // Fetch All Products so manufacturing products can link raw materials
@@ -189,7 +175,7 @@ const Products = () => {
   };
 
   const filteredProducts = products.filter((p: any) => {
-    if (onlyMfgFilter && !p.isManufacturingProduct && !p.packSize && (!p.rawMaterials || p.rawMaterials.length === 0)) return false;
+    if (onlyMfgFilter && !p.isManufacturingProduct && (!p.rawMaterials || p.rawMaterials.length === 0)) return false;
     if (filterCategory && p.categoryId?.toString() !== filterCategory) return false;
     if (filterBrand && p.brandId?.toString() !== filterBrand) return false;
     if (searchTerm && !p.name.toLowerCase().includes(searchTerm.toLowerCase()) && !p.code.toLowerCase().includes(searchTerm.toLowerCase())) return false;
@@ -203,18 +189,20 @@ const Products = () => {
         throw new Error('Product Code is required');
       }
       const payload: any = {
-        ...data,
         code: trimmedCode,
+        name: data.name.trim(),
         categoryId: data.categoryId ? parseInt(data.categoryId) : undefined,
         brandId: data.brandId ? parseInt(data.brandId) : undefined,
         unitId: parseInt(data.unitId || '0'),
-        supplierId: data.supplierId ? parseInt(data.supplierId) : undefined,
-        packSize: data.packSize ? Number(data.packSize) : null,
-        packUnit: data.packUnit || null,
-        bottlesPerBox: data.bottlesPerBox ? Number(data.bottlesPerBox) : null,
-        stockCountMode: data.stockCountMode || 'BOTTLES',
+        rawMaterials: data.rawMaterials || [],
         isManufacturingProduct: true,
       };
+      if (!editingId) {
+        payload.currentStock = 0;
+        payload.purchaseRate = 0;
+        payload.wholesaleRate = 0;
+        payload.sellingRate = 0;
+      }
       if (settings?.enableMfgProductImage) {
         payload.imageUrl = data.imageUrl ? data.imageUrl.trim() : null;
       } else {
@@ -299,20 +287,7 @@ const Products = () => {
       categoryId: '',
       brandId: '',
       unitId: '',
-      supplierId: '',
-      currentStock: '' as any,
-      purchaseRate: '' as any,
-      wholesaleRate: '' as any,
-      sellingRate: '' as any,
-      taxPercent: '' as any,
-      hsnCode: '',
-      minStock: '' as any,
-      reorderLevel: '' as any,
       rawMaterials: [],
-      packSize: '' as any,
-      packUnit: 'ML',
-      bottlesPerBox: 5 as any,
-      stockCountMode: 'BOTTLES',
     });
     setIsMobileDrawerOpen(true);
   };
@@ -326,21 +301,7 @@ const Products = () => {
     setValue('categoryId', product.categoryId ? product.categoryId.toString() : '');
     setValue('brandId', product.brandId ? product.brandId.toString() : '');
     setValue('unitId', product.unitId ? product.unitId.toString() : '');
-    setValue('supplierId', product.supplierId ? product.supplierId.toString() : '');
-    setValue('currentStock', Number(product.currentStock));
-    setValue('purchaseRate', Number(product.purchaseRate));
-    setValue('wholesaleRate', Number(product.wholesaleRate));
-    setValue('sellingRate', Number(product.sellingRate));
-    setValue('taxPercent', Number(product.taxPercent || 0));
-    setValue('hsnCode', product.hsnCode || '');
-    setValue('minStock', Number(product.minStock));
-    setValue('reorderLevel', Number(product.reorderLevel));
     setValue('rawMaterials', product.rawMaterials?.map((rm: any) => rm.rawMaterialId) || []);
-    const parsed = parsePackFromProductName(product.name);
-    setValue('packSize', product.packSize ? Number(product.packSize) : (parsed.packSize as any));
-    setValue('packUnit', product.packUnit || parsed.packUnit || 'ML');
-    setValue('bottlesPerBox', product.bottlesPerBox || 5);
-    setValue('stockCountMode', product.stockCountMode || 'BOTTLES');
     setIsMobileDrawerOpen(true);
   };
 
@@ -431,20 +392,11 @@ const Products = () => {
           </div>
 
           <div>
-            <label className="block text-[12px] font-bold text-[#1F2937] mb-1">Product Name *</label>
+            <label className="block text-[12px] font-bold text-[#1F2937] mb-1">Product Name (Bulk / Base Name) *</label>
             <input 
               {...register('name')}
               type="text" 
-              placeholder="e.g. TC 250 ML, Floor Cleaner 1 Ltr"
-              onBlur={(e) => {
-                if (!watch('packSize')) {
-                  const parsed = parsePackFromProductName(e.target.value);
-                  if (parsed.packSize) {
-                    setValue('packSize', parsed.packSize as any);
-                    setValue('packUnit', parsed.packUnit);
-                  }
-                }
-              }}
+              placeholder="e.g. TC, Floor Cleaner, Acid (name only, no qty)"
               className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px]"
             />
             {errors.name && <span className="text-red-500 text-xs mt-1 block">{errors.name.message}</span>}
@@ -458,52 +410,7 @@ const Products = () => {
             />
           )}
 
-          {/* Bottle Size & Box Packaging Rule */}
-          <div className="bg-emerald-50/70 border border-emerald-200 rounded-md p-3 space-y-2">
-            <h3 className="font-bold text-[12px] text-emerald-900 uppercase">Bottle & Box Size Rule (Optional)</h3>
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">Bottle Size</label>
-                <input
-                  {...register('packSize')}
-                  type="number"
-                  step="any"
-                  min="0"
-                  placeholder="250"
-                  className="w-full px-2 py-1.5 border border-gray-300 rounded text-[13px] bg-white text-right font-bold"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">Size Unit</label>
-                <select
-                  {...register('packUnit')}
-                  className="w-full px-2 py-1.5 border border-gray-300 rounded text-[12px] bg-white font-bold"
-                >
-                  {PACK_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">Bottles / Box</label>
-                <input
-                  {...register('bottlesPerBox')}
-                  type="number"
-                  min="1"
-                  placeholder="5"
-                  className="w-full px-2 py-1.5 border border-gray-300 rounded text-[13px] bg-white text-right font-bold"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-gray-700 mb-1">Stock Added When Packaged</label>
-              <select
-                {...register('stockCountMode')}
-                className="w-full px-2.5 py-1.5 border border-gray-300 rounded text-[12px] bg-white font-semibold"
-              >
-                <option value="BOTTLES">Count POS Stock in Bottles / Pcs</option>
-                <option value="BOXES">Count POS Stock in Boxes</option>
-              </select>
-            </div>
-          </div>
+          {/* Unwanted Bottle & Box Size Rule commented out — packaging size is handled separately in Packaging Entry */}
 
           <div className="mb-1 relative z-50">
             <label className="block text-[12px] font-bold text-[#1F2937] mb-1">Raw Materials Used (Optional)</label>
@@ -566,118 +473,7 @@ const Products = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[12px] font-bold text-[#1F2937] mb-1">Default Supplier</label>
-              <select 
-                {...register('supplierId')}
-                className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px] bg-white"
-              >
-                <option value="">-- Select Supplier --</option>
-                {suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-            </div>
-            {settings?.enableTax && (
-              <div>
-                <label className="block text-[12px] font-bold text-[#1F2937] mb-1">GST % (Tax)</label>
-                <select 
-                  {...register('taxPercent')}
-                  className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px] bg-white"
-                >
-                  <option value="0">None (0%)</option>
-                  {taxes.map((t: any) => <option key={t.id} value={Number(t.rate)}>{t.name} ({Number(t.rate)}%)</option>)}
-                </select>
-              </div>
-            )}
-          </div>
-
-          {settings?.enableTax && (
-            <div>
-              <label className="block text-[12px] font-bold text-[#1F2937] mb-1">HSN Code <span className="text-gray-400 font-normal">(Optional)</span></label>
-              <input
-                {...register('hsnCode')}
-                type="text"
-                placeholder="e.g. 6403"
-                className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px]"
-              />
-            </div>
-          )}
-
-          <h3 className="font-bold text-[13px] text-gray-500 mt-2 uppercase">Pricing Matrix</h3>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[12px] text-[#1F2937] mb-1">Opening Stock</label>
-              <input 
-                {...register('currentStock')}
-                type="number" 
-                step="any"
-                min="0"
-                placeholder="0"
-                className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px] text-right"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] text-[#1F2937] mb-1">Pur Rate</label>
-              <input 
-                {...register('purchaseRate')}
-                type="number" 
-                step="any"
-                min="0"
-                placeholder="0"
-                className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px] text-right"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] font-bold text-[#16A34A] mb-1">Wholesale Rate *</label>
-              <input 
-                {...register('wholesaleRate')}
-                type="number" 
-                step="any"
-                min="0"
-                placeholder="0"
-                className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px] text-right"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] font-bold text-[#3B82F6] mb-1">Sale Rate (Retail) *</label>
-              <input 
-                {...register('sellingRate')}
-                type="number" 
-                step="any"
-                min="0"
-                placeholder="0"
-                className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px] text-right"
-              />
-            </div>
-          </div>
-
-          <h3 className="font-bold text-[13px] text-red-500 mt-2 uppercase">Stock Alerts & Thresholds</h3>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-2">
-            <div>
-              <label className="block text-[12px] text-[#1F2937] mb-1">Min Qty (Alert)</label>
-              <input 
-                {...register('minStock')}
-                type="number" 
-                step="any"
-                min="0"
-                placeholder="0"
-                className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px] text-right"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] text-[#1F2937] mb-1">Reorder Level</label>
-              <input 
-                {...register('reorderLevel')}
-                type="number" 
-                step="any"
-                min="0"
-                placeholder="0"
-                className="w-full px-3 py-1.5 border border-[#ccc] rounded shadow-inner focus:border-[#3B82F6] outline-none text-[13px] text-right"
-              />
-            </div>
-          </div>
+          {/* Unwanted Supplier, GST/HSN, Opening Stock, Pricing Matrix & Stock Alerts commented out for Manufacturing Product Master */}
 
           <button 
             type="submit" 
@@ -764,7 +560,7 @@ const Products = () => {
               />
             </div>
             <button type="button" 
-              onClick={() => { setFilterCategory(''); setFilterBrand(''); setSearchTerm(''); setOnlyMfgFilter(false); }}
+              onClick={() => { setFilterCategory(''); setFilterBrand(''); setSearchTerm(''); setOnlyMfgFilter(true); }}
               className="px-3 py-1.5 border border-[#ccc] rounded bg-white text-gray-700 text-[12px] font-bold hover:bg-gray-100"
             >
               Reset
@@ -789,29 +585,25 @@ const Products = () => {
         </div>
 
         <div className="flex-1 overflow-auto overflow-x-auto">
-          <table className="w-full text-left text-[12px] whitespace-nowrap min-w-[800px]">
+          <table className="w-full text-left text-[12px] whitespace-nowrap min-w-[650px]">
             <thead>
               <tr className="bg-[#2A2A2A] text-white font-bold">
                 <th className="px-3 py-2 border-r border-[#444] text-center w-8">#</th>
                 {settings?.enableMfgProductImage && <th className="px-3 py-2 border-r border-[#444] text-center w-14">Image</th>}
                 <th className="px-3 py-2 border-r border-[#444]">Code</th>
-                <th className="px-3 py-2 border-r border-[#444] whitespace-normal min-w-[200px] max-w-[300px]">Product Description</th>
-                <th className="px-3 py-2 border-r border-[#444]">Pack / Box Rule</th>
+                <th className="px-3 py-2 border-r border-[#444] whitespace-normal min-w-[180px] max-w-[280px]">Product Name</th>
+                <th className="px-3 py-2 border-r border-[#444] text-center">Base Unit</th>
+                <th className="px-3 py-2 border-r border-[#444]">Raw Materials</th>
                 <th className="px-3 py-2 border-r border-[#444]">Category</th>
                 <th className="px-3 py-2 border-r border-[#444]">Brand</th>
-                <th className="px-3 py-2 border-r border-[#444] text-center">Stock</th>
-                {settings?.enableTax && <th className="px-3 py-2 border-r border-[#444] text-center">Tax %</th>}
-                <th className="px-3 py-2 border-r border-[#444] text-right">Pur Rate</th>
-                <th className="px-3 py-2 border-r border-[#444] text-right">Wholesale</th>
-                <th className="px-3 py-2 border-r border-[#444] text-right">Sale Rate</th>
-                <th className="px-3 py-2 text-center w-20">Actions</th>
+                <th className="px-3 py-2 text-center w-24">Actions</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={13} className="text-center p-4">Loading...</td></tr>
+                <tr><td colSpan={9} className="text-center p-4">Loading...</td></tr>
               ) : filteredProducts.length === 0 ? (
-                <tr><td colSpan={13} className="text-center p-4">No products found.</td></tr>
+                <tr><td colSpan={9} className="text-center p-4">No manufacturing products found. Add one using the form.</td></tr>
               ) : (
                 filteredProducts.map((product: any, index: number) => (
                   <tr key={product.id} className={`border-b border-[#E5E7EB] ${index % 2 === 0 ? 'bg-white' : 'bg-[#F9F9F9]'} hover:bg-blue-50`}>
@@ -826,24 +618,23 @@ const Products = () => {
                       </td>
                     )}
                     <td data-label="Code" className="px-3 py-2.5 border-r border-[#E5E7EB] font-bold text-[#3B82F6]">{product.code}</td>
-                    <td data-label="Product Description" className="px-3 py-2.5 border-r border-[#E5E7EB] font-bold text-[#1F2937]">
+                    <td data-label="Product Name" className="px-3 py-2.5 border-r border-[#E5E7EB] font-bold text-[#1F2937]">
                       <div className="whitespace-normal min-w-[150px] max-w-[250px] break-words">
                         {product.name}
                       </div>
                     </td>
-                    <td data-label="Pack Rule" className="px-3 py-2.5 border-r border-[#E5E7EB]">
-                      <div className="flex flex-wrap gap-1">
-                        {product.packSize && (
-                          <span className="text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200 px-1.5 py-0.5 rounded">
-                            {Number(product.packSize)} {product.packUnit || 'ML'}
-                          </span>
-                        )}
-                        {product.bottlesPerBox && (
-                          <span className="text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded">
-                            {product.bottlesPerBox}/Box
-                          </span>
-                        )}
-                        {!product.packSize && !product.bottlesPerBox && (
+                    <td data-label="Base Unit" className="px-3 py-2.5 border-r border-[#E5E7EB] text-center font-bold text-gray-700">
+                      {product.unit?.name || '-'}
+                    </td>
+                    <td data-label="Raw Materials" className="px-3 py-2.5 border-r border-[#E5E7EB]">
+                      <div className="flex flex-wrap gap-1 max-w-[260px] whitespace-normal">
+                        {product.rawMaterials?.length > 0 ? (
+                          product.rawMaterials.map((rm: any) => (
+                            <span key={rm.rawMaterialId} className="text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200 px-1.5 py-0.5 rounded">
+                              {rm.rawMaterial?.name || rm.rawMaterialId}
+                            </span>
+                          ))
+                        ) : (
                           <span className="text-[10px] text-gray-400">-</span>
                         )}
                       </div>
@@ -854,17 +645,6 @@ const Products = () => {
                     <td data-label="Brand" className="px-3 py-2.5 border-r border-[#E5E7EB]">
                       <span className="text-[10px] font-bold text-[#D97706] uppercase bg-[#FEF3C7] px-2 py-0.5 rounded">{product.brand?.name || '-'}</span>
                     </td>
-                    <td data-label="Stock" className="px-3 py-2.5 border-r border-[#E5E7EB] text-center font-bold">
-                      {product.currentStock} {product.unit?.name}
-                    </td>
-                    {settings?.enableTax && (
-                      <td data-label="Tax %" className="px-3 py-2.5 border-r border-[#E5E7EB] text-center font-medium">
-                        {product.taxPercent ? `${Number(product.taxPercent)}%` : '0%'}
-                      </td>
-                    )}
-                    <td data-label="Pur Rate" className="px-3 py-2.5 border-r border-[#E5E7EB] text-right text-gray-600 font-medium">{formatCurrency(product.purchaseRate)}</td>
-                    <td data-label="Wholesale" className="px-3 py-2.5 border-r border-[#E5E7EB] text-right font-bold text-[#16A34A]">{formatCurrency(product.wholesaleRate)}</td>
-                    <td data-label="Sale Rate" className="px-3 py-2.5 border-r border-[#E5E7EB] text-right font-bold text-[#3B82F6]">{formatCurrency(product.sellingRate)}</td>
                     <td data-label="Actions" className="px-3 py-2.5 text-center">
                       <div className="flex justify-center gap-2">
                         <button type="button"
@@ -1008,18 +788,9 @@ const Products = () => {
               )}
               {[
                 ['Code', viewProduct.code],
-                ['Unit', viewProduct.unit?.name || '-'],
+                ['Base Unit', viewProduct.unit?.name || '-'],
                 ['Category', viewProduct.category?.name || '-'],
                 ['Brand', viewProduct.brand?.name || '-'],
-                ['Supplier', viewProduct.supplier?.name || '-'],
-                ['Current Stock', `${viewProduct.currentStock} ${viewProduct.unit?.shortCode || ''}`],
-                ['Purchase Rate', viewProduct.purchaseRate],
-                ['Wholesale Rate', viewProduct.wholesaleRate],
-                ['Sale Rate', viewProduct.sellingRate],
-                ['Min Stock', viewProduct.minStock],
-                ['Reorder Level', viewProduct.reorderLevel],
-                ...(viewProduct.taxPercent ? [['GST %', `${viewProduct.taxPercent}%`]] : []),
-                ...(viewProduct.hsnCode ? [['HSN Code', viewProduct.hsnCode]] : []),
               ].map(([label, value]) => (
                 <div key={label} className="bg-slate-50 rounded p-2">
                   <p className="text-[10px] font-bold text-slate-500 uppercase">{label}</p>

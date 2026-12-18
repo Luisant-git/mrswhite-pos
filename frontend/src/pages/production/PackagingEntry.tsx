@@ -24,6 +24,7 @@ interface PackingMaterialRow {
 
 interface PackagingRow {
   productId: number;
+  packType: 'UNIT' | 'COMBO';
   packSize: string;
   packUnit: string;
   bulkPerUnit: string;
@@ -40,6 +41,7 @@ interface PackagingRow {
 
 const createEmptyRow = (): PackagingRow => ({
   productId: 0,
+  packType: 'UNIT',
   packSize: '',
   packUnit: 'ML',
   bulkPerUnit: '0',
@@ -124,12 +126,17 @@ const PackagingEntry = () => {
   );
   const batchUnit = selectedBatch?.bulkUnit || 'Ltr';
 
+  const packableProducts = useMemo(() => {
+    const nonMfg = products.filter((p: any) => !p.isManufacturingProduct);
+    return nonMfg.length > 0 ? nonMfg : products;
+  }, [products]);
+
   const suggestedProducts = useMemo(() => {
     if (!selectedBatch) return [];
     const hint = (selectedBatch.bulkProductName || '').toLowerCase().split(/[\s(]+/)[0];
     if (!hint) return [];
-    return products.filter((p: any) => p.name?.toLowerCase().includes(hint)).slice(0, 8);
-  }, [selectedBatch, products]);
+    return packableProducts.filter((p: any) => p.name?.toLowerCase().includes(hint)).slice(0, 8);
+  }, [selectedBatch, packableProducts]);
 
   const syncMaterialQuantities = (row: PackagingRow): PackagingRow => {
     const totalBottles = parseInt(row.totalBottles || '0', 10) || 0;
@@ -145,20 +152,16 @@ const PackagingEntry = () => {
     return { ...row, materialsUsed: updatedMats };
   };
 
-  const applyProductToRow = (index: number, productId: number) => {
+  const buildRowForProduct = (baseRow: PackagingRow, productId: number): PackagingRow => {
     const prod = products.find((p: any) => p.id === productId);
-    const next = [...rows];
-    if (!prod) {
-      next[index] = createEmptyRow();
-      setRows(next);
-      return;
-    }
+    if (!prod) return createEmptyRow();
 
     const parsed = parsePackFromProductName(prod.name);
     const packSizeNum = prod.packSize ? Number(prod.packSize) : Number(parsed.packSize || 0);
     const packUnit = prod.packUnit || parsed.packUnit || 'ML';
     const bottlesPerBox = prod.bottlesPerBox ? Number(prod.bottlesPerBox) : 5;
     const bulkPerUnit = convertToBatchUnit(packSizeNum, packUnit, batchUnit);
+    const isCombo = prod.name?.toLowerCase().includes('combo');
 
     let materials: PackingMaterialRow[] = [];
     if (prod.packagingMaterials?.length > 0) {
@@ -176,14 +179,15 @@ const PackagingEntry = () => {
       ];
     }
 
-    const boxes = parseInt(next[index].boxesCount || '0', 10) || 0;
-    const loose = parseInt(next[index].looseBottles || '0', 10) || 0;
+    const boxes = parseInt(baseRow.boxesCount || '0', 10) || 0;
+    const loose = parseInt(baseRow.looseBottles || '0', 10) || 0;
     const totalBottles = boxes * bottlesPerBox + loose;
     const bulkUsed = Number((totalBottles * bulkPerUnit).toFixed(4));
 
-    next[index] = syncMaterialQuantities({
-      ...next[index],
+    return syncMaterialQuantities({
+      ...baseRow,
       productId,
+      packType: isCombo ? 'COMBO' : 'UNIT',
       packSize: packSizeNum > 0 ? String(packSizeNum) : '',
       packUnit,
       bulkPerUnit: String(bulkPerUnit),
@@ -191,11 +195,14 @@ const PackagingEntry = () => {
       totalBottles: totalBottles > 0 ? String(totalBottles) : '',
       bulkUsed: String(bulkUsed),
       stockCountMode: prod.stockCountMode === 'BOXES' ? 'BOXES' : 'BOTTLES',
-      saveAsProductDefault: !prod.packSize && !prod.bottlesPerBox,
+      saveAsProductDefault: false,
       showMaterials: prod.packagingMaterials?.length > 0,
       materialsUsed: materials,
     });
-    setRows(next);
+  };
+
+  const applyProductToRow = (index: number, productId: number) => {
+    setRows(prev => prev.map((r, i) => (i === index ? buildRowForProduct(r, productId) : r)));
   };
 
   useEffect(() => {
@@ -709,14 +716,15 @@ const PackagingEntry = () => {
                   <button
                     key={p.id}
                     type="button"
-                    onClick={() => {
-                      const emptyIdx = rows.findIndex(r => r.productId === 0);
-                      if (emptyIdx >= 0) applyProductToRow(emptyIdx, p.id);
-                      else {
-                        setRows(prev => [...prev, createEmptyRow()]);
-                        setTimeout(() => applyProductToRow(rows.length, p.id), 10);
-                      }
-                    }}
+                      onClick={() => {
+                        setRows(prev => {
+                          const emptyIdx = prev.findIndex(r => r.productId === 0);
+                          if (emptyIdx >= 0) {
+                            return prev.map((r, i) => (i === emptyIdx ? buildRowForProduct(r, p.id) : r));
+                          }
+                          return [...prev, buildRowForProduct(createEmptyRow(), p.id)];
+                        });
+                      }}
                     className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors"
                   >
                     + {p.name}
@@ -729,17 +737,17 @@ const PackagingEntry = () => {
           {/* Step 2: Bottle Size & Box Allocation Rows */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="bg-emerald-600 text-white text-[11px] font-black w-5 h-5 rounded-full flex items-center justify-center">2</span>
-                <h2 className="font-bold text-sm text-gray-800 uppercase">Pack Into Bottle Sizes & Boxes ({rows.length})</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRows([...rows, createEmptyRow()])}
-                className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs"
-              >
-                <Plus size={14} /> Add Another Bottle Size
-              </button>
+                <div className="flex items-center gap-2">
+                  <span className="bg-emerald-600 text-white text-[11px] font-black w-5 h-5 rounded-full flex items-center justify-center">2</span>
+                  <h2 className="font-bold text-sm text-gray-800 uppercase">Pack Into Unit Bottles / Combo Boxes ({rows.length})</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRows([...rows, createEmptyRow()])}
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs"
+                >
+                  <Plus size={14} /> Add Unit / Combo Row
+                </button>
             </div>
 
             {rows.map((row, idx) => {
@@ -753,87 +761,113 @@ const PackagingEntry = () => {
 
               return (
                 <div key={idx} className="bg-white border border-gray-200 rounded-xl shadow-xs p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-gray-100">
-                    <div className="flex items-center gap-2">
-                      <span className="bg-slate-800 text-white text-[11px] font-black px-2 py-0.5 rounded">
-                        Pack #{idx + 1}
-                      </span>
-                      {packSizeNum > 0 && (
-                        <span className="text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">
-                          1 Bottle = {bpu} {batchUnit} • 1 Box ({bpb} Bottles) = {bulkPerBox} {batchUnit}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-gray-100">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="bg-slate-800 text-white text-[11px] font-black px-2 py-0.5 rounded">
+                          Pack #{idx + 1}
                         </span>
+                        <div className="inline-flex rounded-md border border-gray-200 bg-gray-100 p-0.5 text-[11px] font-bold">
+                          <button
+                            type="button"
+                            onClick={() => updateRowField(idx, { packType: 'UNIT' })}
+                            className={`px-2 py-0.5 rounded transition-colors ${
+                              row.packType === 'UNIT' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
+                            }`}
+                          >
+                            Unit / Bottle
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateRowField(idx, { packType: 'COMBO' })}
+                            className={`px-2 py-0.5 rounded transition-colors ${
+                              row.packType === 'COMBO' ? 'bg-purple-600 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
+                            }`}
+                          >
+                            Combo Pack
+                          </button>
+                        </div>
+                        {packSizeNum > 0 && (
+                          <span className="text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">
+                            1 {row.packType === 'COMBO' ? 'Combo' : 'Bottle'} = {bpu} {batchUnit} • 1 Box ({bpb} {row.packType === 'COMBO' ? 'Combos' : 'Bottles'}) = {bulkPerBox} {batchUnit}
+                          </span>
+                        )}
+                      </div>
+                      {rows.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setRows(rows.filter((_, i) => i !== idx))}
+                          className="text-red-500 hover:bg-red-50 px-2 py-1 rounded text-xs font-bold flex items-center gap-1"
+                        >
+                          <Trash2 size={13} /> Remove
+                        </button>
                       )}
                     </div>
-                    {rows.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => setRows(rows.filter((_, i) => i !== idx))}
-                        className="text-red-500 hover:bg-red-50 px-2 py-1 rounded text-xs font-bold flex items-center gap-1"
-                      >
-                        <Trash2 size={13} /> Remove
-                      </button>
-                    )}
-                  </div>
 
-                  {/* Row 1: Product, Bottle Size, Bottles/Box */}
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-                    <div className="md:col-span-5">
-                      <label className="block text-[11px] font-bold text-gray-700 mb-1">Finished Product *</label>
-                      <SearchableSelect
-                        value={row.productId}
-                        onChange={val => applyProductToRow(idx, Number(val))}
-                        options={[
-                          { label: 'Select bottle / box product...', value: 0 },
-                          ...products.map((p: any) => ({ label: `${p.code} - ${p.name}`, value: p.id })),
-                        ]}
-                      />
+                    {/* Row 1: Product, Bottle/Combo Size, Units per Box */}
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                      <div className="md:col-span-5">
+                        <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                          {row.packType === 'COMBO' ? 'Combo Finished Product *' : 'Unit / Bottle Finished Product *'}
+                        </label>
+                        <SearchableSelect
+                          value={row.productId}
+                          onChange={val => applyProductToRow(idx, Number(val))}
+                          options={[
+                            { label: row.packType === 'COMBO' ? 'Select combo product...' : 'Select bottle / unit product...', value: 0 },
+                            ...packableProducts.map((p: any) => ({ label: `${p.code} - ${p.name}`, value: p.id })),
+                          ]}
+                        />
+                      </div>
+
+                      <div className="md:col-span-2">
+                        <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                          {row.packType === 'COMBO' ? 'Combo Size *' : 'Bottle Size *'}
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          value={row.packSize}
+                          onChange={e => updateRowPackSpec(idx, 'packSize', e.target.value)}
+                          placeholder="250"
+                          className="w-full px-2.5 py-2 border border-gray-300 rounded-md text-xs font-black text-right outline-none focus:border-blue-500"
+                        />
+                      </div>
+
+                      <div className="md:col-span-2">
+                        <label className="block text-[11px] font-bold text-gray-700 mb-1">Size Unit</label>
+                        <select
+                          value={row.packUnit}
+                          onChange={e => updateRowPackSpec(idx, 'packUnit', e.target.value)}
+                          className="w-full px-2.5 py-2 border border-gray-300 rounded-md text-xs font-bold bg-white outline-none focus:border-blue-500"
+                        >
+                          {PACK_UNITS.map(u => (
+                            <option key={u} value={u}>{u}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="md:col-span-3">
+                        <label className="block text-[11px] font-bold text-indigo-900 mb-1">
+                          {row.packType === 'COMBO' ? 'Combos in 1 Box *' : 'Bottles in 1 Box *'}
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={row.bottlesPerBox}
+                          onChange={e => updateRowPackSpec(idx, 'bottlesPerBox', e.target.value)}
+                          placeholder="5"
+                          className="w-full px-2.5 py-2 border-2 border-indigo-300 rounded-md text-xs font-black text-right text-indigo-900 outline-none focus:border-indigo-500"
+                        />
+                      </div>
                     </div>
 
-                    <div className="md:col-span-2">
-                      <label className="block text-[11px] font-bold text-gray-700 mb-1">Bottle Size *</label>
-                      <input
-                        type="number"
-                        step="any"
-                        min="0"
-                        value={row.packSize}
-                        onChange={e => updateRowPackSpec(idx, 'packSize', e.target.value)}
-                        placeholder="250"
-                        className="w-full px-2.5 py-2 border border-gray-300 rounded-md text-xs font-black text-right outline-none focus:border-blue-500"
-                      />
-                    </div>
-
-                    <div className="md:col-span-2">
-                      <label className="block text-[11px] font-bold text-gray-700 mb-1">Size Unit</label>
-                      <select
-                        value={row.packUnit}
-                        onChange={e => updateRowPackSpec(idx, 'packUnit', e.target.value)}
-                        className="w-full px-2.5 py-2 border border-gray-300 rounded-md text-xs font-bold bg-white outline-none focus:border-blue-500"
-                      >
-                        {PACK_UNITS.map(u => (
-                          <option key={u} value={u}>{u}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="md:col-span-3">
-                      <label className="block text-[11px] font-bold text-indigo-900 mb-1">Bottles in 1 Box *</label>
-                      <input
-                        type="number"
-                        min="1"
-                        value={row.bottlesPerBox}
-                        onChange={e => updateRowPackSpec(idx, 'bottlesPerBox', e.target.value)}
-                        placeholder="5"
-                        className="w-full px-2.5 py-2 border-2 border-indigo-300 rounded-md text-xs font-black text-right text-indigo-900 outline-none focus:border-indigo-500"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Row 2: Two-way Dynamic Calculator */}
-                  <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                      <span className="text-[11px] font-bold text-emerald-900 uppercase">
-                        Enter Boxes, Total Bottles, OR {batchUnit} to Pack (Auto-calculates all!)
-                      </span>
+                    {/* Row 2: Two-way Dynamic Calculator */}
+                    <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <span className="text-[11px] font-bold text-emerald-900 uppercase">
+                          Enter Boxes, Total {row.packType === 'COMBO' ? 'Combos' : 'Bottles'}, OR {batchUnit} to Pack (Auto-calculates all!)
+                        </span>
                       {selectedBatch && availableBatchQty > 0 && bpu > 0 && (
                         <button
                           type="button"
@@ -866,7 +900,9 @@ const PackagingEntry = () => {
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-bold text-gray-700 mb-1">Loose Bottles</label>
+                        <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                          {row.packType === 'COMBO' ? 'Loose Combos' : 'Loose Bottles'}
+                        </label>
                         <input
                           type="number"
                           min="0"
@@ -878,7 +914,9 @@ const PackagingEntry = () => {
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-bold text-emerald-900 mb-1">Total Bottles</label>
+                        <label className="block text-[11px] font-bold text-emerald-900 mb-1">
+                          {row.packType === 'COMBO' ? 'Total Combos' : 'Total Bottles'}
+                        </label>
                         <input
                           type="number"
                           min="0"
@@ -905,56 +943,47 @@ const PackagingEntry = () => {
                       </div>
                     </div>
 
-                    {totalBottlesNum > 0 && (
-                      <div className="mt-2.5 pt-2 border-t border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="font-bold text-emerald-900">
-                          {boxesNum} Box{boxesNum === 1 ? '' : 'es'} × {bpb} Bottles
-                          {looseNum > 0 ? ` + ${looseNum} Loose` : ''} = <b className="text-emerald-700">{totalBottlesNum} Bottles</b> • Uses <b>{row.bulkUsed} {batchUnit}</b>
-                        </span>
-                        <div className="flex items-center gap-3">
-                          <div className="flex items-center gap-1 bg-white border border-emerald-300 rounded-md p-0.5 text-[11px] font-bold">
-                            <span className="px-1.5 text-gray-500">Add Stock As:</span>
-                            <button
-                              type="button"
-                              onClick={() => updateRowField(idx, { stockCountMode: 'BOTTLES' })}
-                              className={`px-2 py-0.5 rounded ${row.stockCountMode === 'BOTTLES' ? 'bg-emerald-600 text-white' : 'text-gray-700'}`}
-                            >
-                              Bottles (+{totalBottlesNum})
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => updateRowField(idx, { stockCountMode: 'BOXES' })}
-                              className={`px-2 py-0.5 rounded ${row.stockCountMode === 'BOXES' ? 'bg-amber-600 text-white' : 'text-gray-700'}`}
-                            >
-                              Boxes (+{boxesNum})
-                            </button>
+                      {totalBottlesNum > 0 && (
+                        <div className="mt-2.5 pt-2 border-t border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-bold text-emerald-900">
+                            {boxesNum} Box{boxesNum === 1 ? '' : 'es'} × {bpb} {row.packType === 'COMBO' ? 'Combos' : 'Bottles'}
+                            {looseNum > 0 ? ` + ${looseNum} Loose` : ''} = <b className="text-emerald-700">{totalBottlesNum} {row.packType === 'COMBO' ? 'Combos' : 'Bottles'}</b> • Uses <b>{row.bulkUsed} {batchUnit}</b>
+                          </span>
+                          <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-1 bg-white border border-emerald-300 rounded-md p-0.5 text-[11px] font-bold">
+                              <span className="px-1.5 text-gray-500">Add Stock As:</span>
+                              <button
+                                type="button"
+                                onClick={() => updateRowField(idx, { stockCountMode: 'BOTTLES' })}
+                                className={`px-2 py-0.5 rounded ${row.stockCountMode === 'BOTTLES' ? 'bg-emerald-600 text-white' : 'text-gray-700'}`}
+                              >
+                                {row.packType === 'COMBO' ? 'Combos' : 'Bottles'} (+{totalBottlesNum})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateRowField(idx, { stockCountMode: 'BOXES' })}
+                                className={`px-2 py-0.5 rounded ${row.stockCountMode === 'BOXES' ? 'bg-amber-600 text-white' : 'text-gray-700'}`}
+                              >
+                                Boxes (+{boxesNum})
+                              </button>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    )}
-                  </div>
+                      )}
+                    </div>
 
-                  {/* Row 3: Optional Save Default & Collapsible Empty Bottle/Box Stock Deduction */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
-                    <label className="flex items-center gap-1.5 font-semibold text-gray-600 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={row.saveAsProductDefault}
-                        onChange={e => updateRowField(idx, { saveAsProductDefault: e.target.checked })}
-                        className="rounded border-gray-300 text-blue-600"
-                      />
-                      Save size & bottles/box as default for this product
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => updateRowField(idx, { showMaterials: !row.showMaterials })}
-                      className="text-slate-600 hover:text-slate-900 font-bold flex items-center gap-1 text-[11px]"
-                    >
-                      <Layers size={13} />
-                      {row.showMaterials ? 'Hide Packing Materials (Bottles/Boxes Stock)' : 'Deduct Empty Bottles / Boxes Stock (Optional)'}
-                      {row.showMaterials ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                    </button>
-                  </div>
+                    {/* Row 3: Collapsible Empty Bottle/Box Stock Deduction (Save default removed for clean master) */}
+                    <div className="flex flex-wrap items-center justify-end gap-2 text-xs pt-1">
+                      <button
+                        type="button"
+                        onClick={() => updateRowField(idx, { showMaterials: !row.showMaterials })}
+                        className="text-slate-600 hover:text-slate-900 font-bold flex items-center gap-1 text-[11px]"
+                      >
+                        <Layers size={13} />
+                        {row.showMaterials ? 'Hide Packing Materials (Bottles/Boxes Stock)' : 'Deduct Empty Bottles / Boxes Stock (Optional)'}
+                        {row.showMaterials ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                      </button>
+                    </div>
 
                   {row.showMaterials && (
                     <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
