@@ -14,6 +14,7 @@ import LeaveConfirmModal from '../../components/LeaveConfirmModal';
 import InvoicePrintModal from '../../components/InvoicePrintModal';
 import ShortcutHelpButton from '../../components/ShortcutHelp';
 import { getAvailableProductStock, getRequestedQtyByProduct, validateItemsStock } from '../../utils/stockValidation';
+import { formatDiscountText } from '../../utils/discountDisplay';
 import Select from 'react-select';
 // @ts-ignore
 import html2pdf from 'html2pdf.js';
@@ -2343,7 +2344,7 @@ const POS = () => {
                 <p className="text-[11px] font-bold text-slate-700 leading-tight">
                   {formatCurrency(watch('grossAmount') || 0)}
                   {Number(watch('totalDiscount')) > 0 && (
-                    <span className="text-red-500"> - {formatCurrency(watch('totalDiscount') || 0)}</span>
+                    <span className="text-red-500"> - {formatDiscountText(watch('totalDiscount') || 0, watch('grossAmount') || 0, formatCurrency)}</span>
                   )}
                 </p>
               </div>
@@ -2724,7 +2725,7 @@ const POS = () => {
                   {Number(watch('totalDiscount')) > 0 && (
                     <div className="flex justify-between text-xs text-red-500 font-semibold">
                       <span>Total Discount:</span>
-                      <span>- {formatCurrency(watch('totalDiscount') || 0)}</span>
+                      <span>- {formatDiscountText(watch('totalDiscount') || 0, watch('grossAmount') || 0, formatCurrency)}</span>
                     </div>
                   )}
                   {settings?.enableTax && Number(watch('tax')) > 0 && (
@@ -3124,7 +3125,7 @@ const POS = () => {
               {Number(watch('totalDiscount')) > 0 && (
                 <div className="flex justify-between text-red-600">
                   <span>DISCOUNT :</span>
-                  <span className="min-w-[100px] text-right">-{Number(watch('totalDiscount')).toFixed(2)}</span>
+                  <span className="min-w-[100px] text-right">-{formatDiscountText(watch('totalDiscount'), watch('grossAmount'))}</span>
                 </div>
               )}
               {settings?.enableTax && Number(watch('tax')) > 0 && (

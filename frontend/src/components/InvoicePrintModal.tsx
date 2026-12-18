@@ -4,6 +4,7 @@ import { Printer, Loader2, QrCode, Download, Share2, X } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { dataUrlToBlob, sanitizeFileNamePart, shareOrDownloadFile } from '../utils/shareFile';
 import { cleanSettingText, hasRichTextContent } from '../utils/settingsDisplay';
+import { calcDiscountPercent, formatDiscountText } from '../utils/discountDisplay';
 
 const numberToWords = (num: number, isIndian: boolean = true): string => {
   const value = Math.abs(Number(num) || 0);
@@ -376,6 +377,8 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
   const totalItemsLineAmount = items.reduce((sum: number, it: any) => sum + getItemTaxDetails(it).lineTotal, 0);
 
   const subtotalVal = isEstimationWithGst ? totalItemsLineAmount : rawSubtotalVal;
+  const discountBaseVal = rawSubtotalVal > 0 ? rawSubtotalVal : subtotalVal;
+  const discountDisplayText = formatDiscountText(discountVal, discountBaseVal);
   const taxableTotalVal = Math.max(0, subtotalVal - discountVal);
   const grandTotal = isEstimationWithGst
     ? Math.max(0, Math.round(subtotalVal - discountVal))
@@ -529,9 +532,15 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
           y = margin + 4;
           drawItemsTableHeader();
         }
-        const displayName = item.isService
+        const displayNameBase = item.isService
           ? (item.itemName || item.serviceItem?.name || '')
           : `${item.product?.name || ''}${item.product?.code ? ` (${item.product.code})` : ''}`;
+        const itemDiscVal = Number(item.discount || 0);
+        const itemGrossVal = (Number(item.quantity) || 0) * (Number(item.rate) || 0);
+        const itemDiscPct = calcDiscountPercent(itemDiscVal, itemGrossVal);
+        const displayName = itemDiscVal > 0
+          ? `${displayNameBase}\nDisc: -${itemDiscVal.toFixed(2)}${itemDiscPct > 0 ? ` (${itemDiscPct}%)` : ''}`
+          : displayNameBase;
         const splitName = doc.splitTextToSize(displayName, 46);
         const rowH = Math.max(lineH + 1, splitName.length * 4 + 2);
         if (idx % 2 === 0) { doc.setFillColor('#f8fafc'); doc.rect(col, y - 4, W - margin * 2, rowH, 'F'); }
@@ -584,7 +593,7 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
       doc.setFontSize(8.5); doc.setFont('helvetica', 'normal'); doc.setTextColor('#334155');
       doc.text(showTaxColumns ? 'Taxable Amount:' : 'Amount:', totalsX, ty); doc.text(subtotalVal.toFixed(2), valX, ty, { align: 'right' }); ty += 5;
       if (discountVal > 0) {
-        doc.text('Discount:', totalsX, ty); doc.text(`-${discountVal.toFixed(2)}`, valX, ty, { align: 'right' }); ty += 5;
+        doc.text('Discount:', totalsX, ty); doc.text(`-${discountDisplayText}`, valX, ty, { align: 'right' }); ty += 5;
         doc.setFont('helvetica', 'bold');
         doc.text(showTaxColumns ? 'Taxable Total:' : 'Total:', totalsX, ty); doc.text(taxableTotalVal.toFixed(2), valX, ty, { align: 'right' }); ty += 5;
         doc.setFont('helvetica', 'normal');
@@ -1085,9 +1094,16 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
         <tbody>
           {items.map((item: any, idx: number) => {
             const { exclRate, lineTotal } = getItemTaxDetails(item);
+            const itemDiscVal = Number(item.discount || 0);
+            const itemGrossVal = (Number(item.quantity) || 0) * (Number(item.rate) || 0);
             return (
               <tr key={idx}>
-                <td className="py-0.5 pr-1 max-w-[28mm] break-words">{item.isService ? (item.itemName || item.serviceItem?.name || '') : (item.product?.name || '')}</td>
+                <td className="py-0.5 pr-1 max-w-[28mm] break-words">
+                  <div>{item.isService ? (item.itemName || item.serviceItem?.name || '') : (item.product?.name || '')}</div>
+                  {itemDiscVal > 0 && (
+                    <div className="text-[8px]">Disc: -{formatDiscountText(itemDiscVal, itemGrossVal)}</div>
+                  )}
+                </td>
                 <td className="py-0.5 text-center whitespace-nowrap">
                   {item.quantity}{Number(item.freeQuantity) > 0 ? `+${Number(item.freeQuantity)}F` : ''} {item.isService ? 'Svc' : (item.product?.unit?.shortCode || '')}
                 </td>
@@ -1104,8 +1120,8 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
         {settings?.enableTax && Number(sale?.tax) > 0 && (
           <div className="flex justify-between"><span>Tax:</span><span>{Number(sale.tax).toFixed(2)}</span></div>
         )}
-        {Number(sale?.discount) > 0 && (
-          <div className="flex justify-between"><span>Discount:</span><span>-{Number(sale.discount).toFixed(2)}</span></div>
+        {discountVal > 0 && (
+          <div className="flex justify-between"><span>Discount:</span><span>-{discountDisplayText}</span></div>
         )}
       </div>
       <div className="border-t border-black my-1" />
@@ -1246,6 +1262,8 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
               const { itemTax, gstRate, exclRate, lineTotal } = getItemTaxDetails(item);
               const formattedGstRate = `${Math.round(gstRate * 100) / 100}%`;
               const mrpVal = Number(!item.isService ? item.product?.mrp : 0) || 0;
+              const itemDiscVal = Number(item.discount || 0);
+              const itemGrossVal = (Number(item.quantity) || 0) * (Number(item.rate) || 0);
               return (
                 <tr key={idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}>
                   <td className={`py-1.5 px-1 sm:py-2 sm:px-2 ${isA5 ? 'print:py-0.5 print:px-1' : 'print:py-1 print:px-1.5'} text-center text-slate-500 font-medium`}>{idx + 1}</td>
@@ -1253,6 +1271,11 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
                     <span className="font-bold text-slate-800 break-words">{displayName}</span>
                     {!item.isService && item.product?.code && (
                       <span className="text-slate-500 text-[7.5px] sm:text-[9px] print:text-[8.5px] ml-1 whitespace-nowrap">({item.product.code})</span>
+                    )}
+                    {itemDiscVal > 0 && (
+                      <div className="text-[8px] sm:text-[9px] print:text-[8px] font-semibold text-red-600 mt-0.5">
+                        Disc: -{formatDiscountText(itemDiscVal, itemGrossVal)}
+                      </div>
                     )}
                   </td>
                   <td className={`py-1.5 px-1 sm:py-2 sm:px-2 ${isA5 ? 'print:py-0.5 print:px-1' : 'print:py-1 print:px-1.5'} text-center text-slate-600`}>{!item.isService ? (item.product?.hsnCode || '-') : '-'}</td>
@@ -1363,7 +1386,7 @@ const InvoicePrintModal = ({ isOpen, onClose, sale: initialSale, hiddenRenderer 
                 <>
                   <div className="flex justify-between text-[#334155]">
                     <span>Discount:</span>
-                    <span className="font-semibold">-{discountVal.toFixed(2)}</span>
+                    <span className="font-semibold">-{discountDisplayText}</span>
                   </div>
                   <div className="flex justify-between text-[#334155] border-t border-slate-200 pt-1 font-semibold">
                     <span>{showTaxColumns ? 'Taxable Total:' : 'Total:'}</span>

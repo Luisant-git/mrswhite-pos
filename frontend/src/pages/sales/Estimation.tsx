@@ -14,6 +14,7 @@ import LeaveConfirmModal from '../../components/LeaveConfirmModal';
 import InvoicePrintModal from '../../components/InvoicePrintModal';
 import Select from 'react-select';
 import { getAvailableProductStock, getRequestedQtyByProduct, validateItemsStock } from '../../utils/stockValidation';
+import { formatDiscountText } from '../../utils/discountDisplay';
 
 const indianStates = [
   "01 - Jammu & Kashmir", "02 - Himachal Pradesh", "03 - Punjab", "04 - Chandigarh",
@@ -1728,7 +1729,7 @@ const Estimation = () => {
                   {Number(watch('totalDiscount')) > 0 && (
                     <div className="flex justify-between text-xs text-red-500 font-semibold">
                       <span>Total Discount:</span>
-                      <span>- {formatCurrency(watch('totalDiscount') || 0)}</span>
+                      <span>- {formatDiscountText(watch('totalDiscount') || 0, watch('grossAmount') || 0, formatCurrency)}</span>
                     </div>
                   )}
                   {showEstimationGst && (

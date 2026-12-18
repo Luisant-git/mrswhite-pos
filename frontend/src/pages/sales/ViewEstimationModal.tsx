@@ -9,6 +9,7 @@ import jsPDF from 'jspdf';
 import toast from 'react-hot-toast';
 import { sanitizeFileNamePart, shareOrDownloadFile } from '../../utils/shareFile';
 import { cleanSettingText } from '../../utils/settingsDisplay';
+import { formatDiscountText } from '../../utils/discountDisplay';
 
 interface Props {
   estimationId: number;
@@ -128,7 +129,7 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
     const tx = W - margin - 60;
     doc.setFontSize(10); doc.setFont('helvetica', 'normal'); doc.setTextColor('#334155');
     doc.text('Subtotal:', tx, y); doc.text(Number(displaySubtotal || 0).toFixed(2), W - margin, y, { align: 'right' }); y += lineH;
-    if (Number(est.discount) > 0) { doc.text('Discount:', tx, y); doc.text(Number(est.discount).toFixed(2), W - margin, y, { align: 'right' }); y += lineH; }
+    if (Number(est.discount) > 0) { doc.text('Discount:', tx, y); doc.text(`-${formatDiscountText(est.discount, est.subtotal || displaySubtotal)}`, W - margin, y, { align: 'right' }); y += lineH; }
     if (Number(est.tax) > 0) { doc.text('Tax:', tx, y); doc.text(Number(est.tax).toFixed(2), W - margin, y, { align: 'right' }); y += lineH; }
     doc.setFillColor('#F0F5FA'); doc.rect(tx - 4, y - 4, W - margin - tx + 4 + margin, 10, 'F');
     doc.setFontSize(12); doc.setFont('helvetica', 'bold'); doc.setTextColor('#04325E');
@@ -277,7 +278,7 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
                           )}
                           {' '}× {formatCurrency(disp.rate)}
                         </span>
-                        {item.discount > 0 && <span className="text-red-500 font-medium">Disc: -{formatCurrency(item.discount)}</span>}
+                        {item.discount > 0 && <span className="text-red-500 font-medium">Disc: -{formatDiscountText(item.discount, (Number(item.quantity) || 0) * (Number(item.rate) || 0), formatCurrency)}</span>}
                       </div>
                     </div>
                   );
@@ -315,7 +316,7 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
                           </td>
                           <td className="py-3 px-2 text-center text-gray-500">{item.product?.unit?.name || 'Nos'}</td>
                           <td className="py-3 px-2 text-right font-medium">{formatCurrency(disp.rate)}</td>
-                          <td className="py-3 px-2 text-right text-red-500">{item.discount > 0 ? formatCurrency(item.discount) : '-'}</td>
+                          <td className="py-3 px-2 text-right text-red-500">{item.discount > 0 ? formatDiscountText(item.discount, (Number(item.quantity) || 0) * (Number(item.rate) || 0), formatCurrency) : '-'}</td>
                           <td className="py-3 px-2 text-right font-bold text-gray-900">{formatCurrency(disp.amount)}</td>
                         </tr>
                       );
@@ -340,7 +341,7 @@ export default function ViewEstimationModal({ estimationId, onClose }: Props) {
                   {Number(est.discount) > 0 && (
                     <div className="flex justify-between items-center text-red-500 border-b border-gray-100 pb-2">
                       <span>Discount</span>
-                      <span className="font-bold">- {formatCurrency(est.discount)}</span>
+                      <span className="font-bold">- {formatDiscountText(est.discount, est.subtotal || displaySubtotal, formatCurrency)}</span>
                     </div>
                   )}
                   {settings?.enableTax && (

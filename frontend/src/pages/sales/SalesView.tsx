@@ -9,6 +9,7 @@ import jsPDF from 'jspdf';
 import toast from 'react-hot-toast';
 import { sanitizeFileNamePart, shareOrDownloadFile } from '../../utils/shareFile';
 import { cleanSettingText } from '../../utils/settingsDisplay';
+import { formatDiscountText } from '../../utils/discountDisplay';
 
 const SalesView = () => {
   const { id } = useParams();
@@ -100,7 +101,7 @@ const SalesView = () => {
     const tx = W - margin - 60;
     doc.setFontSize(10); doc.setFont('helvetica', 'normal'); doc.setTextColor('#334155');
     doc.text('Subtotal:', tx, y); doc.text(Number(sale.subtotal || 0).toFixed(2), W - margin, y, { align: 'right' }); y += lineH;
-    if (Number(sale.discount) > 0) { doc.text('Discount:', tx, y); doc.text(Number(sale.discount).toFixed(2), W - margin, y, { align: 'right' }); y += lineH; }
+    if (Number(sale.discount) > 0) { doc.text('Discount:', tx, y); doc.text(`-${formatDiscountText(sale.discount, sale.subtotal)}`, W - margin, y, { align: 'right' }); y += lineH; }
     if (Number(sale.tax) > 0) { doc.text('Tax:', tx, y); doc.text(Number(sale.tax).toFixed(2), W - margin, y, { align: 'right' }); y += lineH; }
     doc.setFillColor('#F0F5FA'); doc.rect(tx - 4, y - 4, W - margin - tx + 4 + margin, 10, 'F');
     doc.setFontSize(12); doc.setFont('helvetica', 'bold'); doc.setTextColor('#04325E');
@@ -258,7 +259,7 @@ const SalesView = () => {
                       </td>
                       <td className="py-3 px-2 text-center text-gray-500">{item.product?.unit?.name || 'Nos'}</td>
                       <td className="py-3 px-2 text-right font-medium">{formatCurrency(item.rate)}</td>
-                      <td className="py-3 px-2 text-right text-red-500">{item.discount > 0 ? formatCurrency(item.discount) : '-'}</td>
+                      <td className="py-3 px-2 text-right text-red-500">{item.discount > 0 ? formatDiscountText(item.discount, (Number(item.quantity) || 0) * (Number(item.rate) || 0), formatCurrency) : '-'}</td>
                       <td className="py-3 px-2 text-right font-bold text-gray-900">{formatCurrency(item.amount)}</td>
                     </tr>
                   ))}
@@ -281,7 +282,7 @@ const SalesView = () => {
               </div>
               <div className="flex justify-between items-center text-red-500">
                 <span>Discount</span>
-                <span className="font-bold">- {formatCurrency(sale.discount)}</span>
+                <span className="font-bold">- {formatDiscountText(sale.discount, sale.subtotal, formatCurrency)}</span>
               </div>
               {settings?.enableTax && Number(sale.tax) > 0 && (
                 (() => {
