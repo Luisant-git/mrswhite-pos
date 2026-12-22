@@ -795,7 +795,7 @@ const CustomerCatalog = () => {
                         {Number(product.mrp || 0) > 0 && (
                           <div className="flex items-center gap-1.5 text-[11px]">
                             <span className="font-bold uppercase tracking-wide text-slate-500">MRP:</span>
-                            <span className={`font-bold text-slate-500 ${Number(product.mrp) > sellingRate ? 'line-through' : ''}`}>
+                            <span className="font-bold text-slate-600">
                               {formatMoney(product.mrp)}
                             </span>
                           </div>
@@ -951,7 +951,7 @@ const CustomerCatalog = () => {
                   {Number(previewProduct.mrp || 0) > 0 && (
                     <div className="flex items-center gap-1.5 text-xs">
                       <span className="font-bold uppercase tracking-wide text-slate-500">MRP Rate:</span>
-                      <span className={`font-bold text-slate-600 ${Number(previewProduct.mrp) > Number(previewProduct.sellingRate) ? 'line-through' : ''}`}>
+                      <span className="font-bold text-slate-700">
                         {formatMoney(previewProduct.mrp)}
                       </span>
                     </div>
