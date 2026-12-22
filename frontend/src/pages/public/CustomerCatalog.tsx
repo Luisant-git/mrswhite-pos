@@ -4,10 +4,11 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
   ShoppingCart, Search, Plus, Minus, Trash2, X, CheckCircle2, Package,
-  Phone, MapPin, Store, ArrowRight, Sparkles, Tag, UserCheck, AlertCircle
+  Phone, MapPin, Store, ArrowRight, Sparkles, Tag, UserCheck, AlertCircle, ZoomIn
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { resolveProductImageUrl } from '../../components/ProductImageUpload';
+import { ZoomableImageModal } from '../../components/ZoomableImageModal';
 import {
   DEFAULT_FAVICON,
   DEFAULT_TITLE,
@@ -52,6 +53,7 @@ const CustomerCatalog = () => {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [previewProduct, setPreviewProduct] = useState<any>(null);
   const [previewQty, setPreviewQty] = useState<string>('1');
+  const [zoomedImage, setZoomedImage] = useState<{ src: string; alt: string } | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<any>(null);
 
   const { data, isLoading, isError, refetch } = useQuery({
@@ -707,11 +709,26 @@ const CustomerCatalog = () => {
                     className="relative h-36 sm:h-48 bg-slate-50 flex items-center justify-center p-3 cursor-pointer group overflow-hidden border-b border-slate-100"
                   >
                     {imgUrl ? (
-                      <img
-                        src={imgUrl}
-                        alt={product.name}
-                        className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300"
-                      />
+                      <>
+                        <img
+                          src={imgUrl}
+                          alt={product.name}
+                          className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300"
+                        />
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setZoomedImage({ src: imgUrl, alt: product.name });
+                          }}
+                          title="Zoom product image"
+                          aria-label={`Zoom ${product.name}`}
+                          className="absolute bottom-2 right-2 bg-white/90 hover:bg-blue-600 text-slate-700 hover:text-white border border-slate-200 px-2 py-1 rounded-full shadow-xs flex items-center gap-1 text-[10px] font-bold transition-colors"
+                        >
+                          <ZoomIn size={12} />
+                          <span className="hidden sm:inline">Zoom</span>
+                        </button>
+                      </>
                     ) : (
                       <div className="flex flex-col items-center justify-center text-slate-300">
                         <Package size={42} />
@@ -757,7 +774,7 @@ const CustomerCatalog = () => {
                     </div>
 
                     <div className="space-y-2.5">
-                      <div className="flex flex-wrap items-baseline gap-2">
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                         <span className="text-base sm:text-lg font-black text-slate-900">
                           {formatMoney(sellingRate)}
                         </span>
@@ -768,6 +785,11 @@ const CustomerCatalog = () => {
                               {formatMoney(product.baseSellingRate)}
                             </span>
                           )}
+                        {Number(product.taxPercent || 0) > 0 && (
+                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                            Incl. {Number(product.taxPercent)}% Tax
+                          </span>
+                        )}
                       </div>
 
                       {inCart > 0 ? (
@@ -846,19 +868,38 @@ const CustomerCatalog = () => {
             className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="relative bg-slate-50 h-60 flex items-center justify-center p-4 border-b">
+            <div
+              onClick={() => {
+                const previewImgUrl = resolveProductImageUrl(previewProduct.imageUrl);
+                if (previewImgUrl) {
+                  setZoomedImage({ src: previewImgUrl, alt: previewProduct.name });
+                }
+              }}
+              className={`relative bg-slate-50 h-60 flex items-center justify-center p-4 border-b ${
+                resolveProductImageUrl(previewProduct.imageUrl) ? 'cursor-zoom-in group' : ''
+              }`}
+            >
               {resolveProductImageUrl(previewProduct.imageUrl) ? (
-                <img
-                  src={resolveProductImageUrl(previewProduct.imageUrl)}
-                  alt={previewProduct.name}
-                  className="max-h-full max-w-full object-contain"
-                />
+                <>
+                  <img
+                    src={resolveProductImageUrl(previewProduct.imageUrl)}
+                    alt={previewProduct.name}
+                    className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-200"
+                  />
+                  <span className="absolute bottom-3 left-3 bg-white/95 border border-slate-200 text-slate-700 text-[11px] font-bold px-2.5 py-1 rounded-full shadow-xs flex items-center gap-1">
+                    <ZoomIn size={13} className="text-blue-600" />
+                    Tap to Zoom
+                  </span>
+                </>
               ) : (
                 <Package size={64} className="text-slate-300" />
               )}
               <button
                 type="button"
-                onClick={() => setPreviewProduct(null)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPreviewProduct(null);
+                }}
                 className="absolute top-3 right-3 bg-white/90 hover:bg-white text-slate-700 p-1.5 rounded-full shadow"
               >
                 <X size={18} />
@@ -878,7 +919,7 @@ const CustomerCatalog = () => {
                 )}
               </div>
               <h3 className="text-lg font-black text-slate-900">{previewProduct.name}</h3>
-              <div className="flex items-baseline justify-between">
+              <div className="flex items-baseline justify-between gap-2">
                 <div className="flex flex-wrap items-baseline gap-2">
                   <span className="text-2xl font-black text-slate-900">
                     {formatMoney(previewProduct.sellingRate)}
@@ -890,8 +931,13 @@ const CustomerCatalog = () => {
                         {formatMoney(previewProduct.baseSellingRate)}
                       </span>
                     )}
+                  {Number(previewProduct.taxPercent || 0) > 0 && (
+                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                      Incl. {Number(previewProduct.taxPercent)}% Tax
+                    </span>
+                  )}
                 </div>
-                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">
+                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 shrink-0">
                   Bulk Order Available
                 </span>
               </div>
@@ -1189,7 +1235,7 @@ const CustomerCatalog = () => {
                 )}
 
                 <div className="flex justify-between items-center text-sm font-black text-slate-900 pt-1">
-                  <span>Order Total</span>
+                  <span>Order Total <span className="text-[11px] font-semibold text-slate-500">(Incl. Tax)</span></span>
                   <span className="text-lg text-emerald-700">{formatMoney(totalCartAmount)}</span>
                 </div>
 
@@ -1402,6 +1448,13 @@ const CustomerCatalog = () => {
             </div>
           </div>
         </div>
+      )}
+      {zoomedImage && (
+        <ZoomableImageModal
+          src={zoomedImage.src}
+          alt={zoomedImage.alt}
+          onClose={() => setZoomedImage(null)}
+        />
       )}
     </div>
   );

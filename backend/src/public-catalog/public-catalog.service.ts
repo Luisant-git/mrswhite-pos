@@ -136,6 +136,8 @@ export class PublicCatalogService {
         currencySymbol: true,
         currencyPosition: true,
         enableCustomerWiseRate: true,
+        enableTax: true,
+        taxType: true,
       },
     });
 
@@ -144,6 +146,8 @@ export class PublicCatalogService {
       currencySymbol: '₹',
       currencyPosition: 'BEFORE',
       enableCustomerWiseRate: false,
+      enableTax: true,
+      taxType: 'exclusive',
     };
 
     let customer: any = null;
@@ -176,6 +180,7 @@ export class PublicCatalogService {
           imageUrl: true,
           sellingRate: true,
           mrp: true,
+          taxPercent: true,
           currentStock: true,
           packSize: true,
           packUnit: true,
@@ -206,12 +211,23 @@ export class PublicCatalogService {
       brands,
       products: products.map((p) => {
         const customRate = rateMap.get(p.id);
-        const defaultSellingRate = Number(p.sellingRate || 0);
-        const effectiveRate = customRate !== undefined ? customRate : defaultSellingRate;
+        const defaultExclRate = Number(p.sellingRate || 0);
+        const effectiveExclRate = customRate !== undefined ? customRate : defaultExclRate;
+        const taxPercent = Number(p.taxPercent || 0);
+        const toInclTax = (rate: number) =>
+          store.taxType === 'inclusive' || taxPercent <= 0
+            ? Number(rate.toFixed(2))
+            : Number((rate * (1 + taxPercent / 100)).toFixed(2));
+
+        const sellingRate = toInclTax(effectiveExclRate);
+        const baseSellingRate = toInclTax(defaultExclRate);
+
         return {
           ...p,
-          sellingRate: effectiveRate,
-          baseSellingRate: defaultSellingRate,
+          taxPercent,
+          exclSellingRate: effectiveExclRate,
+          sellingRate,
+          baseSellingRate,
           isCustomerRate: customRate !== undefined,
           mrp: Number(p.mrp || 0),
           currentStock: Number(p.currentStock || 0),
@@ -286,6 +302,11 @@ export class PublicCatalogService {
         }
       }
 
+      const settings = await tx.settings.findFirst({
+        select: { taxType: true },
+      });
+      const isInclusiveTax = settings?.taxType === 'inclusive';
+
       const productIds = Array.from(qtyByProduct.keys());
       const products = await tx.product.findMany({
         where: { id: { in: productIds } },
@@ -294,7 +315,10 @@ export class PublicCatalogService {
       const productMap = new Map(products.map((p) => [p.id, p]));
 
       let subtotal = 0;
+      let totalTax = 0;
+      let grandTotalAccum = 0;
       const orderItemsData: any[] = [];
+      const inclUnitRateByProduct = new Map<number, number>();
 
       // Retail bulk catalog orders do NOT restrict or deduct stock on order placement
       for (const [pid, qty] of qtyByProduct.entries()) {
@@ -304,15 +328,32 @@ export class PublicCatalogService {
         }
         const customRate = rateMap.get(prod.id);
         const rate = customRate !== undefined ? customRate : Number(prod.sellingRate || 0);
-        const amount = Number((rate * qty).toFixed(2));
-        subtotal += amount;
+        const taxPercent = Number(prod.taxPercent || 0);
+
+        const inclUnitRate =
+          isInclusiveTax || taxPercent <= 0
+            ? Number(rate.toFixed(2))
+            : Number((rate * (1 + taxPercent / 100)).toFixed(2));
+        inclUnitRateByProduct.set(prod.id, inclUnitRate);
+
+        const amount = Number((inclUnitRate * qty).toFixed(2));
+        const exclLineSub =
+          taxPercent > 0
+            ? Number(((amount * 100) / (100 + taxPercent)).toFixed(2))
+            : amount;
+        const itemTax = Number((amount - exclLineSub).toFixed(2));
+
+        subtotal += exclLineSub;
+        totalTax += itemTax;
+        grandTotalAccum += amount;
+
         orderItemsData.push({
           productId: prod.id,
           quantity: qty,
           freeQuantity: 0,
           rate,
           discount: 0,
-          tax: 0,
+          tax: itemTax,
           amount,
         });
       }
@@ -333,7 +374,9 @@ export class PublicCatalogService {
 
       const orderNo = await this.resolveCatalogOrderNo(tx);
       const now = new Date();
-      const grandTotal = Number(subtotal.toFixed(2));
+      const roundedSubtotal = Number(subtotal.toFixed(2));
+      const roundedTax = Number(totalTax.toFixed(2));
+      const grandTotal = Number(grandTotalAccum.toFixed(2));
       const displayCustomerName = customer.contactPerson
         ? `${customer.name} (${customer.contactPerson})`
         : customer.name;
@@ -351,9 +394,9 @@ export class PublicCatalogService {
           orderSource: 'CATALOG',
           status: 'Pending',
           stockDeducted: false,
-          subtotal: grandTotal,
+          subtotal: roundedSubtotal,
           discount: 0,
-          tax: 0,
+          tax: roundedTax,
           grandTotal,
           notes: dto.notes?.trim() || null,
           items: {
@@ -377,6 +420,8 @@ export class PublicCatalogService {
         shopName: customer.name,
         contactPerson: customer.contactPerson || '',
         customerPhone: order.customerPhone,
+        subtotal: Number(order.subtotal),
+        tax: Number(order.tax),
         grandTotal: Number(order.grandTotal),
         items: order.items.map((it) => ({
           productId: it.productId,
@@ -384,7 +429,9 @@ export class PublicCatalogService {
           imageUrl: it.product?.imageUrl || null,
           unit: it.product?.unit?.shortCode || it.product?.unit?.name || '',
           quantity: Number(it.quantity),
-          rate: Number(it.rate),
+          taxPercent: Number(it.product?.taxPercent || 0),
+          rate: inclUnitRateByProduct.get(it.productId) ?? Number(it.rate),
+          tax: Number(it.tax || 0),
           amount: Number(it.amount),
         })),
       };
