@@ -774,21 +774,31 @@ const CustomerCatalog = () => {
                     </div>
 
                     <div className="space-y-2.5">
-                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <span className="text-base sm:text-lg font-black text-slate-900">
-                          {formatMoney(sellingRate)}
-                        </span>
-                        {product.isCustomerRate &&
-                          Number(product.baseSellingRate || 0) > 0 &&
-                          Number(product.baseSellingRate) !== sellingRate && (
-                            <span className="text-xs text-slate-400 line-through">
-                              {formatMoney(product.baseSellingRate)}
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="text-base sm:text-lg font-black text-slate-900">
+                            {formatMoney(sellingRate)}
+                          </span>
+                          {product.isCustomerRate &&
+                            Number(product.baseSellingRate || 0) > 0 &&
+                            Number(product.baseSellingRate) !== sellingRate && (
+                              <span className="text-xs text-slate-400 line-through">
+                                {formatMoney(product.baseSellingRate)}
+                              </span>
+                            )}
+                          {Number(product.taxPercent || 0) > 0 && (
+                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                              Incl. {Number(product.taxPercent)}% Tax
                             </span>
                           )}
-                        {Number(product.taxPercent || 0) > 0 && (
-                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                            Incl. {Number(product.taxPercent)}% Tax
-                          </span>
+                        </div>
+                        {Number(product.mrp || 0) > 0 && (
+                          <div className="flex items-center gap-1.5 text-[11px]">
+                            <span className="font-bold uppercase tracking-wide text-slate-500">MRP:</span>
+                            <span className={`font-bold text-slate-500 ${Number(product.mrp) > sellingRate ? 'line-through' : ''}`}>
+                              {formatMoney(product.mrp)}
+                            </span>
+                          </div>
                         )}
                       </div>
 
@@ -919,22 +929,32 @@ const CustomerCatalog = () => {
                 )}
               </div>
               <h3 className="text-lg font-black text-slate-900">{previewProduct.name}</h3>
-              <div className="flex items-baseline justify-between gap-2">
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <span className="text-2xl font-black text-slate-900">
-                    {formatMoney(previewProduct.sellingRate)}
-                  </span>
-                  {previewProduct.isCustomerRate &&
-                    Number(previewProduct.baseSellingRate || 0) > 0 &&
-                    Number(previewProduct.baseSellingRate) !== Number(previewProduct.sellingRate) && (
-                      <span className="text-sm text-slate-400 line-through">
-                        {formatMoney(previewProduct.baseSellingRate)}
+              <div className="flex items-start justify-between gap-2">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="text-2xl font-black text-slate-900">
+                      {formatMoney(previewProduct.sellingRate)}
+                    </span>
+                    {previewProduct.isCustomerRate &&
+                      Number(previewProduct.baseSellingRate || 0) > 0 &&
+                      Number(previewProduct.baseSellingRate) !== Number(previewProduct.sellingRate) && (
+                        <span className="text-sm text-slate-400 line-through">
+                          {formatMoney(previewProduct.baseSellingRate)}
+                        </span>
+                      )}
+                    {Number(previewProduct.taxPercent || 0) > 0 && (
+                      <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                        Incl. {Number(previewProduct.taxPercent)}% Tax
                       </span>
                     )}
-                  {Number(previewProduct.taxPercent || 0) > 0 && (
-                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                      Incl. {Number(previewProduct.taxPercent)}% Tax
-                    </span>
+                  </div>
+                  {Number(previewProduct.mrp || 0) > 0 && (
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span className="font-bold uppercase tracking-wide text-slate-500">MRP Rate:</span>
+                      <span className={`font-bold text-slate-600 ${Number(previewProduct.mrp) > Number(previewProduct.sellingRate) ? 'line-through' : ''}`}>
+                        {formatMoney(previewProduct.mrp)}
+                      </span>
+                    </div>
                   )}
                 </div>
                 <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 shrink-0">
@@ -1052,6 +1072,11 @@ const CustomerCatalog = () => {
                         </div>
                         <p className="text-xs text-slate-500">
                           {formatMoney(product.sellingRate)}
+                          {Number(product.mrp || 0) > 0 && (
+                            <span className="ml-1.5 text-[10px] font-semibold text-slate-400">
+                              (MRP: {formatMoney(product.mrp)})
+                            </span>
+                          )}
                           {product.isCustomerRate &&
                             Number(product.baseSellingRate || 0) > 0 &&
                             Number(product.baseSellingRate) !== Number(product.sellingRate) && (
