@@ -8,6 +8,13 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { resolveProductImageUrl } from '../../components/ProductImageUpload';
+import {
+  DEFAULT_FAVICON,
+  DEFAULT_TITLE,
+  SHOP_FAVICON,
+  SHOP_TITLE,
+  setPageBranding,
+} from '../../utils/branding';
 
 const publicApi = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000',
@@ -81,6 +88,14 @@ const CustomerCatalog = () => {
   }, [searchParams, verifiedPhone]);
 
   const store = data?.store || { shopName: 'Our Store', currencySymbol: '₹', currencyPosition: 'BEFORE' };
+
+  useEffect(() => {
+    const shopFavicon = resolveProductImageUrl(store.logoImage) || SHOP_FAVICON;
+    setPageBranding(SHOP_TITLE, shopFavicon);
+    return () => {
+      setPageBranding(DEFAULT_TITLE, DEFAULT_FAVICON);
+    };
+  }, [store.logoImage]);
   const customer = data?.customer || null;
   const products: any[] = data?.products || [];
   const categories: any[] = data?.categories || [];

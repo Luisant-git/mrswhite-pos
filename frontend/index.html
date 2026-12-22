@@ -5,6 +5,13 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>POS Suite 360</title>
+    <script>
+      if (/^\/(shop|catalog)(\/|$)/i.test(window.location.pathname)) {
+        document.title = 'Mrs. White';
+        var fav = document.querySelector("link[rel~='icon']");
+        if (fav) fav.setAttribute('href', '/mrswhite-favicon.svg');
+      }
+    </script>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
