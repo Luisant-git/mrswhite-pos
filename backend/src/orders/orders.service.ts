@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { TransactionType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -679,6 +679,60 @@ export class OrdersService {
       if (!conflict) return candidate;
       nextNumber += 1;
     }
+  }
+
+  async addQuickStock(
+    body: { productId: number; quantity: number; note?: string },
+    userId: number,
+  ) {
+    const productId = Number(body?.productId);
+    const quantity = Number(body?.quantity);
+
+    if (!Number.isInteger(productId) || productId <= 0) {
+      throw new BadRequestException('Valid product is required.');
+    }
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw new BadRequestException('Stock quantity must be greater than 0.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.product.findUnique({
+        where: { id: productId },
+        select: { id: true, name: true },
+      });
+      if (!existing) {
+        throw new NotFoundException(`Product #${productId} not found.`);
+      }
+
+      const updated = await tx.product.update({
+        where: { id: productId },
+        data: { currentStock: { increment: quantity } },
+        include: { unit: true, category: true, brand: true },
+      });
+
+      const cleanNote = (body?.note || '').trim();
+      const reference = cleanNote
+        ? `ORDER-APP-STOCK: ${cleanNote}`
+        : `ORDER-APP-STOCK (U${userId || 1})`;
+
+      await tx.stockTransaction.create({
+        data: {
+          date: new Date(),
+          productId,
+          type: TransactionType.ADJUSTMENT,
+          quantityIn: quantity,
+          quantityOut: 0,
+          balance: updated.currentStock,
+          reference: reference.slice(0, 120),
+        },
+      });
+
+      return {
+        product: updated,
+        addedQty: quantity,
+        newStock: Number(updated.currentStock || 0),
+      };
+    });
   }
 
   async bulkConvertToSale(orderIds: number[], userId: number) {

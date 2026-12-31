@@ -27,6 +27,15 @@ export class OrdersController {
     return this.ordersService.create(createOrderDto, userId);
   }
 
+  @Post('add-stock')
+  addQuickStock(
+    @Body() body: { productId: number; quantity: number; note?: string },
+    @Request() req: any,
+  ) {
+    const userId = req.user?.userId && req.user.userId > 0 ? req.user.userId : 1;
+    return this.ordersService.addQuickStock(body, userId);
+  }
+
   @Post('bulk-convert-to-sale')
   bulkConvertToSale(@Body('orderIds') orderIds: number[], @Request() req: any) {
     const userId = req.user?.userId && req.user.userId > 0 ? req.user.userId : 1;

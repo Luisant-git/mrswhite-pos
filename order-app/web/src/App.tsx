@@ -23,6 +23,7 @@ import {
   UserPlus,
   Loader2,
   Pencil,
+  PackagePlus,
 } from 'lucide-react';
 import {
   apiRequest,
@@ -35,6 +36,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { CustomerPickerModal } from './components/CustomerPickerModal';
 import { SavedOrdersTab } from './components/SavedOrdersTab';
 import { StockReportTab } from './components/StockReportTab';
+import { QuickStockModal } from './components/QuickStockModal';
 import { downloadOrderCopyPdf, shareOrderCopyPdf } from './utils/pdf';
 import mrsWhiteLogo from './assets/mrswhite-logo.png';
 
@@ -71,6 +73,9 @@ export default function App() {
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [globalError, setGlobalError] = useState('');
   const [stockNotice, setStockNotice] = useState('');
+  const [stockNoticeProduct, setStockNoticeProduct] = useState<{ product: any; suggestedAddQty?: number } | null>(null);
+  const [stockAddedToast, setStockAddedToast] = useState('');
+  const [quickStockTarget, setQuickStockTarget] = useState<{ product: any; suggestedAddQty?: number } | null>(null);
 
   // Order Entry / Edit State
   const [editingOrder, setEditingOrder] = useState<any>(null);
@@ -93,6 +98,30 @@ export default function App() {
   const [busySuccessPdf, setBusySuccessPdf] = useState<'save' | 'share' | null>(null);
   const [successPdfError, setSuccessPdfError] = useState('');
 
+  useEffect(() => {
+    if (!globalError) return;
+    const timer = setTimeout(() => setGlobalError(''), 3000);
+    return () => clearTimeout(timer);
+  }, [globalError]);
+
+  useEffect(() => {
+    if (!submitError) return;
+    const timer = setTimeout(() => setSubmitError(''), 3000);
+    return () => clearTimeout(timer);
+  }, [submitError]);
+
+  useEffect(() => {
+    if (!successPdfError) return;
+    const timer = setTimeout(() => setSuccessPdfError(''), 3000);
+    return () => clearTimeout(timer);
+  }, [successPdfError]);
+
+  useEffect(() => {
+    if (!sessionNotice) return;
+    const timer = setTimeout(() => setSessionNotice(''), 3000);
+    return () => clearTimeout(timer);
+  }, [sessionNotice]);
+
   const handleSuccessPdfAction = async (mode: 'save' | 'share') => {
     if (!savedSuccessOrder || busySuccessPdf) return;
     setBusySuccessPdf(mode);
@@ -104,7 +133,7 @@ export default function App() {
         await downloadOrderCopyPdf(savedSuccessOrder, settings);
       }
     } catch (err: any) {
-      setSuccessPdfError(err?.message || 'Unable to generate PDF. Please try again.');
+      setSuccessPdfError(err?.message || 'Unable to generate PDF.');
     } finally {
       setBusySuccessPdf(null);
     }
@@ -112,7 +141,7 @@ export default function App() {
 
   const handleSessionExpired = useCallback(() => {
     clearSession();
-    setSessionNotice('Your login session expired or server connection reset. Please sign in again.');
+    setSessionNotice('Session expired. Please sign in again.');
     setUser(null);
   }, []);
 
@@ -134,7 +163,7 @@ export default function App() {
       if (err?.message === 'SESSION_EXPIRED') {
         handleSessionExpired();
       } else {
-        setGlobalError(err?.message || 'Failed to sync masters from server.');
+        setGlobalError(err?.message || 'Failed to sync data.');
       }
     } finally {
       setLoadingMasters(false);
@@ -164,10 +193,7 @@ export default function App() {
     if (user) {
       if (!hasOrderAppPerm(user, 'order_app_access')) {
         clearSession();
-        const roleLabel = user?.role?.name || 'Assigned Role';
-        setSessionNotice(
-          `Access Denied: Role "${roleLabel}" does not have permission for the Order Taking App. Ask Admin to enable "Order Taking App Login & Entry" in Menu Permissions.`,
-        );
+        setSessionNotice('Access denied. Order App permission required.');
         setUser(null);
         return;
       }
@@ -330,15 +356,31 @@ export default function App() {
     );
   }, [products, productSearch]);
 
-  const triggerStockNotice = useCallback((msg: string) => {
+  const triggerStockNotice = useCallback((msg: string, product?: any, suggestedAddQty?: number) => {
     setStockNotice(msg);
+    setStockNoticeProduct(product ? { product, suggestedAddQty } : null);
   }, []);
 
   useEffect(() => {
-    if (!stockNotice) return;
-    const timer = setTimeout(() => setStockNotice(''), 3000);
+    if (!stockNotice) {
+      setStockNoticeProduct(null);
+      return;
+    }
+    const timer = setTimeout(() => setStockNotice(''), 4500);
     return () => clearTimeout(timer);
   }, [stockNotice]);
+
+  useEffect(() => {
+    if (!stockAddedToast) return;
+    const timer = setTimeout(() => setStockAddedToast(''), 3500);
+    return () => clearTimeout(timer);
+  }, [stockAddedToast]);
+
+  const openQuickStockModal = useCallback((product: any, suggestedAddQty?: number) => {
+    if (!product) return;
+    setStockNotice('');
+    setQuickStockTarget({ product, suggestedAddQty });
+  }, []);
 
   const addToCart = (product: any) => {
     const prodId = Number(product.id);
@@ -346,7 +388,7 @@ export default function App() {
     const unit = product.unit?.shortCode || product.unit?.name || 'Nos';
 
     if (stock <= 0) {
-      triggerStockNotice(`${product.name} is out of stock (0 available).`);
+      openQuickStockModal(product);
       return;
     }
 
@@ -355,7 +397,11 @@ export default function App() {
     if (existing) {
       const maxQty = Math.max(0, Number((stock - existing.freeQuantity).toFixed(2)));
       if (existing.quantity >= maxQty) {
-        triggerStockNotice(`Only ${stock} ${unit} available in stock for ${product.name}.`);
+        triggerStockNotice(
+          `Only ${stock} ${unit} available in stock for ${product.name}.`,
+          product,
+          1,
+        );
         return;
       }
       const nextQty = Math.min(maxQty, Number((existing.quantity + 1).toFixed(2)));
@@ -392,8 +438,14 @@ export default function App() {
     const maxQty = Math.max(0, Number((existing.stock - existing.freeQuantity).toFixed(2)));
     let nextQty = Number(qty.toFixed(2));
     if (nextQty > maxQty) {
+      const shortfall = Number((nextQty - maxQty).toFixed(2));
       nextQty = maxQty;
-      triggerStockNotice(`Only ${existing.stock} ${existing.unit} available in stock for ${existing.name}.`);
+      const masterProd = products.find((p) => Number(p.id) === productId);
+      triggerStockNotice(
+        `Only ${existing.stock} ${existing.unit} available in stock for ${existing.name}.`,
+        masterProd,
+        shortfall > 0 ? shortfall : 1,
+      );
     }
     if (nextQty <= 0) {
       setCart((prev) => prev.filter((i) => i.productId !== productId));
@@ -417,14 +469,26 @@ export default function App() {
     if (field === 'quantity') {
       const maxQty = Math.max(0, Number((existing.stock - existing.freeQuantity).toFixed(2)));
       if (finalVal > maxQty) {
+        const shortfall = Number((finalVal - maxQty).toFixed(2));
         finalVal = maxQty;
-        triggerStockNotice(`Only ${existing.stock} ${existing.unit} available in stock for ${existing.name}.`);
+        const masterProd = products.find((p) => Number(p.id) === productId);
+        triggerStockNotice(
+          `Only ${existing.stock} ${existing.unit} available in stock for ${existing.name}.`,
+          masterProd,
+          shortfall > 0 ? shortfall : 1,
+        );
       }
     } else if (field === 'freeQuantity') {
       const maxFree = Math.max(0, Number((existing.stock - existing.quantity).toFixed(2)));
       if (finalVal > maxFree) {
+        const shortfall = Number((finalVal - maxFree).toFixed(2));
         finalVal = maxFree;
-        triggerStockNotice(`Total Qty + Free Qty cannot exceed ${existing.stock} ${existing.unit} for ${existing.name}.`);
+        const masterProd = products.find((p) => Number(p.id) === productId);
+        triggerStockNotice(
+          `Total Qty + Free Qty cannot exceed ${existing.stock} ${existing.unit} for ${existing.name}.`,
+          masterProd,
+          shortfall > 0 ? shortfall : 1,
+        );
       }
     }
 
@@ -486,13 +550,13 @@ export default function App() {
     setSubmitError('');
 
     if (paymentChoice === 'Credit' && !(customerId > 0)) {
-      setSubmitError('Please select a Customer for a Credit order.');
+      setSubmitError('Select a customer for Credit order.');
       return;
     }
 
     const validLines = summary.lineItems.filter((i) => i.quantity > 0);
     if (validLines.length === 0) {
-      setSubmitError('Add at least one product with quantity greater than 0.');
+      setSubmitError('Add at least one product.');
       return;
     }
 
@@ -501,7 +565,7 @@ export default function App() {
     );
     if (overStockItem) {
       setSubmitError(
-        `${overStockItem.name} exceeds available stock (${overStockItem.stock} ${overStockItem.unit}).`,
+        `${overStockItem.name}: max stock ${overStockItem.stock} ${overStockItem.unit}.`,
       );
       return;
     }
@@ -550,7 +614,7 @@ export default function App() {
       if (err?.message === 'SESSION_EXPIRED') {
         handleSessionExpired();
       } else {
-        setSubmitError(err?.message || 'Failed to save order. Please try again.');
+        setSubmitError(err?.message || 'Failed to save order.');
       }
     } finally {
       setSubmitting(false);
@@ -645,9 +709,37 @@ export default function App() {
             )}
 
             {stockNotice && (
-              <div className="bg-red-50 border border-red-300 text-red-700 text-xs font-bold px-3 py-2 rounded-xl flex justify-between items-center">
-                <span>{stockNotice}</span>
-                <button type="button" onClick={() => setStockNotice('')} className="ml-2 text-red-500">
+              <div className="bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold px-3 py-2 rounded-xl flex justify-between items-center gap-2">
+                <span className="min-w-0 flex-1">{stockNotice}</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {stockNoticeProduct?.product && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openQuickStockModal(
+                          stockNoticeProduct.product,
+                          stockNoticeProduct.suggestedAddQty,
+                        )
+                      }
+                      className="px-2.5 py-1 rounded-lg bg-[#1B2358] text-white text-[11px] font-extrabold flex items-center gap-1 active:scale-95"
+                    >
+                      <PackagePlus size={12} /> Add Stock
+                    </button>
+                  )}
+                  <button type="button" onClick={() => setStockNotice('')} className="p-1 text-amber-700">
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {stockAddedToast && (
+              <div className="bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold px-3 py-2 rounded-xl flex justify-between items-center gap-2">
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                  <span className="truncate">{stockAddedToast}</span>
+                </span>
+                <button type="button" onClick={() => setStockAddedToast('')} className="text-emerald-600">
                   <X size={14} />
                 </button>
               </div>
@@ -819,7 +911,7 @@ export default function App() {
                       <div className="text-[11px] text-slate-400 font-medium mt-0.5">
                         {product.code || `#${prodId}`} • {unit}
                       </div>
-                      <div className="mt-1.5 flex items-center gap-2">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <span
                           className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold border ${
                             isOutOfStock
@@ -829,6 +921,16 @@ export default function App() {
                         >
                           {isOutOfStock ? 'Stock: 0 • Out of Stock' : `Stock: ${stock}`}
                         </span>
+                        {!isOutOfStock && (
+                          <button
+                            type="button"
+                            onClick={() => openQuickStockModal(product)}
+                            className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-indigo-50 hover:bg-indigo-100 text-[#1B2358] border border-indigo-200 active:scale-95"
+                            title="Add more stock for order"
+                          >
+                            <Plus size={10} /> Stock
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -840,10 +942,10 @@ export default function App() {
                       {isOutOfStock ? (
                         <button
                           type="button"
-                          disabled
-                          className="bg-slate-100 text-slate-500 border border-slate-200 px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-not-allowed"
+                          onClick={() => openQuickStockModal(product)}
+                          className="bg-amber-500 hover:bg-amber-600 active:scale-95 text-white px-3 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center gap-1 shadow-sm"
                         >
-                          Out of Stock
+                          <PackagePlus size={13} /> Add Stock
                         </button>
                       ) : !cartItem ? (
                         <button
@@ -1063,9 +1165,21 @@ export default function App() {
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="font-extrabold text-sm text-slate-900">{item.name}</div>
-                        <div className="text-[11px] text-slate-500">
-                          Stock: {item.stock} {item.unit}{' '}
-                          {item.taxPercent > 0 ? `• GST ${item.taxPercent}%` : ''}
+                        <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                          <span className="text-[11px] text-slate-500">
+                            Stock: {item.stock} {item.unit}{' '}
+                            {item.taxPercent > 0 ? `• GST ${item.taxPercent}%` : ''}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const masterProd = products.find((p) => Number(p.id) === item.productId);
+                              if (masterProd) openQuickStockModal(masterProd);
+                            }}
+                            className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-indigo-100 text-[#1B2358] active:scale-95"
+                          >
+                            <Plus size={10} /> Add Stock
+                          </button>
                         </div>
                       </div>
                       <button
@@ -1288,6 +1402,79 @@ export default function App() {
           </div>
         </div>
       )}
+      {/* Quick Stock Entry Modal (for 0-stock / low-stock products during Order Entry) */}
+      <QuickStockModal
+        product={quickStockTarget?.product || null}
+        currentEffectiveStock={quickStockTarget?.product ? getEffectiveStock(quickStockTarget.product) : 0}
+        existingCartQty={
+          quickStockTarget?.product
+            ? cart.find((c) => c.productId === Number(quickStockTarget.product.id))?.quantity || 0
+            : 0
+        }
+        suggestedAddQty={quickStockTarget?.suggestedAddQty}
+        onClose={() => setQuickStockTarget(null)}
+        onSessionExpired={handleSessionExpired}
+        onStockAdded={({ updatedProduct, addedQty, newStock, orderQtyToSet }) => {
+          const pid = Number(updatedProduct?.id || quickStockTarget?.product?.id);
+          const reserved = reservedQtyByProduct.get(pid) || 0;
+          const newEffectiveStock = Number((Number(newStock || 0) + reserved).toFixed(2));
+          const prodObj = updatedProduct || quickStockTarget?.product;
+          const unit = prodObj?.unit?.shortCode || prodObj?.unit?.name || 'Nos';
+
+          setProducts((prev) =>
+            prev.map((p) =>
+              Number(p.id) === pid
+                ? { ...p, ...(updatedProduct || {}), currentStock: newStock }
+                : p,
+            ),
+          );
+
+          setCart((prev) => {
+            const exists = prev.find((c) => c.productId === pid);
+            if (exists) {
+              return prev.map((c) =>
+                c.productId === pid
+                  ? {
+                      ...c,
+                      stock: newEffectiveStock,
+                      quantity:
+                        orderQtyToSet && orderQtyToSet > 0
+                          ? Math.min(
+                              Math.max(0, Number((newEffectiveStock - c.freeQuantity).toFixed(2))),
+                              orderQtyToSet,
+                            )
+                          : c.quantity,
+                    }
+                  : c,
+              );
+            }
+            if (orderQtyToSet && orderQtyToSet > 0) {
+              return [
+                ...prev,
+                {
+                  productId: pid,
+                  name: prodObj.name,
+                  code: prodObj.code || '',
+                  unit,
+                  stock: newEffectiveStock,
+                  taxPercent: Number(prodObj.taxPercent || 0),
+                  rate: resolveProductRate(prodObj),
+                  quantity: Math.min(newEffectiveStock, orderQtyToSet),
+                  freeQuantity: 0,
+                },
+              ];
+            }
+            return prev;
+          });
+
+          setQuickStockTarget(null);
+          setStockAddedToast(
+            orderQtyToSet && orderQtyToSet > 0
+              ? `Added +${addedQty} ${unit} stock to ${prodObj.name} & set order qty ${orderQtyToSet}`
+              : `Added +${addedQty} ${unit} stock to ${prodObj.name} (Stock: ${newEffectiveStock})`,
+          );
+        }}
+      />
     </div>
   );
 }
