@@ -61,6 +61,12 @@ export const CustomerPickerModal: React.FC<CustomerPickerModalProps> = ({
     }
   }, [isOpen, initialMode]);
 
+  useEffect(() => {
+    if (!saveError) return;
+    const timer = setTimeout(() => setSaveError(''), 3000);
+    return () => clearTimeout(timer);
+  }, [saveError]);
+
   const openCreateWithPrefill = (prefillName = '') => {
     setName(prefillName);
     setPhone('');
@@ -77,11 +83,11 @@ export const CustomerPickerModal: React.FC<CustomerPickerModalProps> = ({
     const cleanPhone = phone.trim();
 
     if (!cleanName) {
-      setSaveError('Please enter Customer Name.');
+      setSaveError('Enter customer name.');
       return;
     }
     if (!cleanPhone) {
-      setSaveError('Please enter Phone / Mobile number.');
+      setSaveError('Enter phone number.');
       return;
     }
 
@@ -103,7 +109,7 @@ export const CustomerPickerModal: React.FC<CustomerPickerModalProps> = ({
         setSearch('');
         onClose();
       } else {
-        setSaveError('Invalid response from server.');
+        setSaveError('Invalid server response.');
       }
     } catch (err: any) {
       if (err?.message === 'SESSION_EXPIRED') {

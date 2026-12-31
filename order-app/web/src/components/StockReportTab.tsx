@@ -96,6 +96,12 @@ export const StockReportTab: React.FC<StockReportTabProps> = ({
   const [loading, setLoading] = useState(false);
   const [busyPdfMode, setBusyPdfMode] = useState<'save' | 'share' | null>(null);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(''), 3000);
+    return () => clearTimeout(timer);
+  }, [error]);
   const [report, setReport] = useState<{ summary: any; items: any[] }>(() =>
     buildLocalStockReport(orders, toLocalYmd(new Date()), 'ALL', ownUserId),
   );
@@ -112,7 +118,7 @@ export const StockReportTab: React.FC<StockReportTabProps> = ({
         await downloadStockReportPdf(report, label, shopInfo);
       }
     } catch (err: any) {
-      setError(err?.message || 'Unable to generate Stock Report PDF. Please try again.');
+      setError(err?.message || 'Unable to generate PDF.');
     } finally {
       setBusyPdfMode(null);
     }

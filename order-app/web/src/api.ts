@@ -55,13 +55,13 @@ export function toFriendlyErrorMessage(
   const lower = msg.toLowerCase();
 
   if (path === '/auth/login' && (status === 401 || lower === 'unauthorized')) {
-    return 'Incorrect username or password, or account does not exist on this server. Check your details or Server Settings.';
+    return 'Invalid username or password.';
   }
   if (status === 401 || lower === 'unauthorized' || msg === 'SESSION_EXPIRED') {
-    return 'Your login session expired. Please sign in again.';
+    return 'Session expired. Please sign in again.';
   }
   if (status === 403 || lower.includes('forbidden')) {
-    return 'Access Denied: You do not have permission for this action. Ask your Admin to update Menu Permissions.';
+    return 'Access denied. Contact Admin for permission.';
   }
   if (
     lower.includes('failed to fetch') ||
@@ -69,15 +69,15 @@ export function toFriendlyErrorMessage(
     lower.includes('network request failed') ||
     lower.includes('load failed')
   ) {
-    return 'Cannot connect to server. Please check your internet connection or Server Settings.';
+    return 'Cannot connect to server. Check network.';
   }
   if (status === 404 && lower.includes('cannot ')) {
-    return 'This feature is not updated on the server yet. Please contact your Admin.';
+    return 'Feature not available on server.';
   }
   if (status && status >= 500 && (!msg || lower === 'internal server error')) {
-    return 'Server error occurred while processing your request. Please try again.';
+    return 'Server error. Please try again.';
   }
-  return msg || 'Something went wrong. Please try again.';
+  return msg || 'Something went wrong.';
 }
 
 export async function apiRequest<T = any>(path: string, options: RequestInit = {}): Promise<T> {

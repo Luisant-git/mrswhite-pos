@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Package, X, CheckCircle2, Clock, Download, Share2, Search, Loader2, Pencil } from 'lucide-react';
 import { downloadOrderCopyPdf, shareOrderCopyPdf } from '../utils/pdf';
 
@@ -26,6 +26,12 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
   const [busyPdfKey, setBusyPdfKey] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState('');
 
+  useEffect(() => {
+    if (!pdfError) return;
+    const timer = setTimeout(() => setPdfError(''), 3000);
+    return () => clearTimeout(timer);
+  }, [pdfError]);
+
   const runPdfAction = async (key: string, action: () => Promise<void>) => {
     if (busyPdfKey) return;
     setBusyPdfKey(key);
@@ -33,7 +39,7 @@ export const SavedOrdersTab: React.FC<SavedOrdersTabProps> = ({
     try {
       await action();
     } catch (err: any) {
-      setPdfError(err?.message || 'Unable to generate Order Copy PDF. Please try again.');
+      setPdfError(err?.message || 'Unable to generate PDF.');
     } finally {
       setBusyPdfKey(null);
     }

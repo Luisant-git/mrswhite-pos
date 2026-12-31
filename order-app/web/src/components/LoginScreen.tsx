@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Lock,
   User,
@@ -38,6 +38,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(''), 3000);
+    return () => clearTimeout(timer);
+  }, [error]);
+
+  useEffect(() => {
+    if (!connStatus) return;
+    const timer = setTimeout(() => setConnStatus(null), 3000);
+    return () => clearTimeout(timer);
+  }, [connStatus]);
+
   const handleTestConnection = async () => {
     const cleanUrl = (serverUrl || '').trim().replace(/\/+$/, '');
     if (!cleanUrl) {
@@ -51,12 +63,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     try {
       const res = await fetch(`${cleanUrl}/`, { method: 'GET' });
       if (res.ok) {
-        setConnStatus({ ok: true, msg: 'Connected to backend server!' });
+        setConnStatus({ ok: true, msg: 'Connected to server!' });
       } else {
-        setConnStatus({ ok: false, msg: `Server responded with status ${res.status}` });
+        setConnStatus({ ok: false, msg: `Server error (${res.status}).` });
       }
     } catch {
-      setConnStatus({ ok: false, msg: `Cannot reach ${cleanUrl}. Check backend or network.` });
+      setConnStatus({ ok: false, msg: 'Cannot reach server. Check network.' });
     } finally {
       setTestingConn(false);
     }
@@ -66,7 +78,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     e.preventDefault();
     setError('');
     if (!username.trim() || !password) {
-      setError('Please enter both username and password.');
+      setError('Enter username and password.');
       return;
     }
 
@@ -79,14 +91,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       });
 
       if (!res?.access_token) {
-        throw new Error('Invalid response from server. Please check Server Settings.');
+        throw new Error('Invalid server response.');
       }
 
       if (!hasOrderAppPerm(res.user, 'order_app_access')) {
-        const roleLabel = res.user?.role?.name || 'Assigned Role';
-        throw new Error(
-          `Access Denied: Role "${roleLabel}" does not have permission for the Order Taking App. Ask Admin to enable "Order Taking App Login & Entry" in Menu Permissions.`,
-        );
+        throw new Error('Access denied. Order App permission required.');
       }
 
       saveSession(res.access_token, res.user);

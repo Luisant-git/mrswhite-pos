@@ -175,7 +175,7 @@ public class MainActivity extends Activity {
                     final String errMsg = t.getMessage() != null ? t.getMessage() : "Unable to save PDF";
                     runOnUiThread(() -> {
                         if (!isFinishing() && !isDestroyed()) {
-                            Toast.makeText(MainActivity.this, "PDF save failed: " + errMsg, Toast.LENGTH_LONG).show();
+                            Toast.makeText(MainActivity.this, "PDF save failed: " + errMsg, Toast.LENGTH_SHORT).show();
                         }
                     });
                 }
@@ -210,14 +210,14 @@ public class MainActivity extends Activity {
                             chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                             startActivity(chooser);
                         } catch (Throwable ex) {
-                            Toast.makeText(MainActivity.this, "Unable to open share sheet: " + ex.getMessage(), Toast.LENGTH_LONG).show();
+                            Toast.makeText(MainActivity.this, "Unable to open share sheet: " + ex.getMessage(), Toast.LENGTH_SHORT).show();
                         }
                     });
                 } catch (Throwable t) {
                     final String errMsg = t.getMessage() != null ? t.getMessage() : "Unable to prepare PDF";
                     runOnUiThread(() -> {
                         if (!isFinishing() && !isDestroyed()) {
-                            Toast.makeText(MainActivity.this, "Share failed: " + errMsg, Toast.LENGTH_LONG).show();
+                            Toast.makeText(MainActivity.this, "Share failed: " + errMsg, Toast.LENGTH_SHORT).show();
                         }
                     });
                 }
